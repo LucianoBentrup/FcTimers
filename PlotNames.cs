@@ -17,6 +17,7 @@ public static class PlotNames
 
     // Planta pronta: o menu só oferece colher.
     public static readonly Regex HarvestMenu = new(@"^Harvest Crop$", RegexOptions.Compiled);
+    public static readonly Regex PlantMenu = new(@"^Plant Seeds$", RegexOptions.Compiled);
 
     // Nome vazio ou só um número, das versões que não sabiam o nome dos canteiros de fora.
     public static bool IsUnnamed(string name) => Clean(name).All(char.IsDigit);
@@ -41,4 +42,9 @@ public static class PlotNames
         var bed = texts.Select(t => BedPattern.Match(t)).FirstOrDefault(m => m.Success);
         return bed == null ? 0 : int.Parse(bed.Groups[1].Value, CultureInfo.InvariantCulture);
     }
+
+    public static BedMenu MenuState(System.Collections.Generic.IReadOnlyCollection<string> texts)
+        => texts.Any(t => HarvestMenu.IsMatch(t)) ? BedMenu.Ready
+            : texts.Any(t => PlantMenu.IsMatch(t)) ? BedMenu.Empty
+            : BedMenu.Growing;
 }
