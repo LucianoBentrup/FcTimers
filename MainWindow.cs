@@ -741,19 +741,27 @@ public class MainWindow : ThemedWindow
                     ImGui.TableNextRow();
                     ImGui.TableNextColumn();
                     var open = hasBeds && openPlots.Contains(plot.Key);
-                    if (hasBeds && ImGui.ArrowButton("##beds", open ? ImGuiDir.Down : ImGuiDir.Right))
-                    {
-                        if (!openPlots.Remove(plot.Key))
-                            openPlots.Add(plot.Key);
-                    }
-
+                    // Seta só nos campos com Beds; nos outros, o mesmo espaço vazio, para os nomes ficarem alinhados.
+                    var caret = ImGui.GetCursorPosX();
                     if (hasBeds)
-                        ImGui.SameLine();
-                    ImGui.TextUnformatted(plot.Name);
+                        UiKit.Icon(open ? FontAwesomeIcon.CaretDown : FontAwesomeIcon.CaretRight, UiKit.Muted);
+                    ImGui.SetCursorPosX(caret + ImGui.GetFontSize());
+                    if (hasBeds)
+                    {
+                        if (ImGui.Selectable(plot.Name))
+                        {
+                            if (!openPlots.Remove(plot.Key))
+                                openPlots.Add(plot.Key);
+                        }
+                    }
+                    else
+                    {
+                        ImGui.TextUnformatted(plot.Name);
+                    }
 
                     if (plot.NextWaterAt == 0)
                     {
-                        ImGui.TableNextColumn();
+                        UiKit.Cell(hasBeds ? L.ReadyCount(summary.Ready) : string.Empty, UiKit.Muted);
                         ImGui.TableNextColumn();
                     }
                     else
@@ -764,7 +772,7 @@ public class MainWindow : ThemedWindow
                         WaterBar(plot, now);
                     }
 
-                    UiKit.Cell(HarvestSummary(summary, now), UiKit.Muted);
+                    UiKit.Cell(HarvestSummary(plot.NextWaterAt == 0 ? summary with { Ready = 0 } : summary, now), UiKit.Muted);
                     if (summary.NextReadyAt > now)
                         UiKit.TimeTooltip(summary.NextReadyAt);
 

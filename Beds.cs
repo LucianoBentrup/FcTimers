@@ -44,6 +44,14 @@ public enum BedEventKind
     Fertilized,
 }
 
+// O que o menu do Bed oferece: plantar (vazio), colher (pronta) ou cuidar (crescendo).
+public enum BedMenu
+{
+    Empty,
+    Growing,
+    Ready,
+}
+
 public readonly record struct BedSlot(ushort Seed, byte Phase);
 
 public readonly record struct BedSummary(int Ready, int Growing, long NextWaterAt, long DieAt, long NextReadyAt);

@@ -11,6 +11,7 @@ public sealed partial class Plugin
 {
     private static readonly TimeSpan BedReadInterval = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan PlantMarkWindow = TimeSpan.FromMinutes(5);
+    private const int MaxSiblingDistance = 60;
 
     private readonly Dictionary<ushort, string> seedNames = [];
 
@@ -109,7 +110,7 @@ public sealed partial class Plugin
 
     // Bate o menu aberto (Bed e se está pronta) com o mapa de objetos. As chaves que não batem saem da lista;
     // quando sobra uma, o campo fica ligado a ela.
-    private unsafe void LinkGardenObject(string key, bool indoor, int bed, bool ready)
+    private unsafe void LinkGardenObject(string key, bool indoor, int bed, BedMenu menu)
     {
         var manager = HousingManager.Instance();
         var objects = manager == null ? null : ObjectManager(manager, indoor);
@@ -119,7 +120,7 @@ public sealed partial class Plugin
         var matching = new HashSet<ushort>();
         foreach (var pair in objects->DataMap)
         {
-            if (Matches(ToSlots(pair.Item2), bed, ready))
+            if (Matches(ToSlots(pair.Item2), bed, menu))
                 matching.Add(pair.Item1);
         }
 
@@ -132,11 +133,23 @@ public sealed partial class Plugin
             SaveConfig();
         }
 
-        var direct = DirectKeys(objects).Where(matching.Contains).ToList();
+        // Objeto já ligado a outro campo não serve para este.
+        matching.ExceptWith(Config.Plots.Where(p => p.Key != key && p.Value.ObjectKey != 0).Select(p => p.Value.ObjectKey));
+
+        var directAll = DirectKeys(objects).ToList();
+        var direct = directAll.Where(matching.Contains).ToList();
         if (direct.Count > 0)
             matching = [direct[0]];
         else if (linkCandidates.TryGetValue(key, out var before))
             matching.IntersectWith(before);
+
+        // Dois canteiros iguais no ward (mesmas vagas prontas) nunca se separam pelo menu. Os objetos de uma
+        // mesma casa ficam com chaves próximas, então vale o mais perto de um campo já ligado da mesma casa.
+        if (matching.Count > 1 && NearestToSibling(key, matching) is { } near)
+            matching = [near];
+
+        Diagnostics.Write($"Ligação de {Config.Plots.GetValueOrDefault(key)?.Name ?? key}: Bed {bed}, {menu}, "
+            + $"{objects->DataMap.Count} objetos, candidatos [{string.Join(", ", matching.Order())}], alvo [{string.Join(", ", directAll)}]");
 
         if (matching.Count == 0)
         {
@@ -159,11 +172,30 @@ public sealed partial class Plugin
         }
     }
 
-    private static bool Matches(BedSlot[] slots, int bed, bool ready)
+    private ushort? NearestToSibling(string key, HashSet<ushort> candidates)
     {
+        var house = string.Join(':', key.Split(':').Take(4));
+        var siblings = Config.Plots.Where(p => p.Key != key && p.Value.ObjectKey != 0 && p.Key.StartsWith(house + ":", StringComparison.Ordinal))
+            .Select(p => (int)p.Value.ObjectKey).ToList();
+        if (siblings.Count == 0)
+            return null;
+
+        var ranked = candidates.Select(c => (Key: c, Distance: siblings.Min(s => Math.Abs(s - c)))).OrderBy(c => c.Distance).ToList();
+        return ranked[0].Distance <= MaxSiblingDistance && ranked[1].Distance > ranked[0].Distance ? ranked[0].Key : null;
+    }
+
+    private static bool Matches(BedSlot[] slots, int bed, BedMenu menu)
+    {
+        bool Fits(BedSlot slot) => menu switch
+        {
+            BedMenu.Empty => slot.Seed == 0,
+            BedMenu.Ready => slot.Seed != 0 && slot.Phase == Beds.ReadyPhase,
+            _ => slot.Seed != 0 && slot.Phase != Beds.ReadyPhase,
+        };
+
         if (bed > 0)
-            return bed <= slots.Length && slots[bed - 1].Seed != 0 && (slots[bed - 1].Phase == Beds.ReadyPhase) == ready;
-        return slots.Any(s => s.Seed != 0 && (s.Phase == Beds.ReadyPhase) == ready);
+            return bed <= slots.Length && Fits(slots[bed - 1]);
+        return slots.Any(Fits);
     }
 
     // Se o alvo é um dos objetos da casa, o próprio objeto diz a chave.

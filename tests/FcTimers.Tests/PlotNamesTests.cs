@@ -32,4 +32,13 @@ public class PlotNamesTests
     [InlineData("Submersible Management", false)]
     public void So_menus_de_plantacao_ligam_o_registro_de_mensagens(string text, bool garden)
         => Assert.Equal(garden, PlotNames.GardenMenu.IsMatch(text));
+
+    [Fact]
+    public void O_menu_diz_se_o_bed_esta_vazio_crescendo_ou_pronto()
+    {
+        Assert.Equal(BedMenu.Empty, PlotNames.MenuState(["6th Bed, 2nd Patch", "Plant Seeds", "Quit"]));
+        Assert.Equal(BedMenu.Ready, PlotNames.MenuState(["6th Bed, 1st Patch", "Harvest Crop", "Quit"]));
+        Assert.Equal(BedMenu.Growing, PlotNames.MenuState(["6th Bed, 2nd Patch", "Fertilize Crop", "Tend Crop", "Remove Crop", "Quit"]));
+        Assert.Equal(6, PlotNames.BedFromMenu(["6th Bed, 2nd Patch"]));
+    }
 }

@@ -211,7 +211,7 @@ public sealed partial class Plugin
             lastHousingObject = (key, label, indoor, DateTime.UtcNow);
             lastBed = PlotNames.BedFromMenu(texts);
             if (texts.Any(t => PlotNames.GardenMenu.IsMatch(t)))
-                LinkGardenObject(key, indoor, lastBed, texts.Any(t => PlotNames.HarvestMenu.IsMatch(t)));
+                LinkGardenObject(key, indoor, lastBed, PlotNames.MenuState(texts));
 
             // Só de abrir o menu, um canteiro já conhecido com nome automático ganha o nome certo.
             if (patch != null && Config.Plots.TryGetValue(key, out var known) && known.Name != label && known.NamedAt == 0
