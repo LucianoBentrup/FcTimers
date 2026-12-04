@@ -29,7 +29,7 @@ public sealed class SyncClient(Configuration config, Action save, Action<string>
     private sealed record PendingActive(List<ActiveBuffReading> Buffs, DateTime ReadAt);
     private sealed record PendingPlot(string Key, string Name, long NextWaterAt, long DieAt, bool Indoor, DateTime ReadAt, long ReadyAt = 0, int Ready = 0);
     private sealed record PendingName(string Key, string Name, bool Indoor, long At);
-    private sealed record PendingSupplies(int Tanks, int Kits, DateTime ReadAt);
+    private sealed record PendingSupplies(int Tanks, int Kits, DateTime ReadAt, SupplyPage? Chest, DateTime ChestAt, string? Holder, SupplyPage? Bags, DateTime BagsAt);
     private sealed record PendingAirship(int Slot, string Name, long ReturnTime, int Rank, int Exp, DateTime ReadAt);
     private sealed record PendingVisit(string Name, DateTime ReadAt);
     private sealed record SendResult(bool Success, string Status);
@@ -181,13 +181,17 @@ public sealed class SyncClient(Configuration config, Action save, Action<string>
     }
 
     // Vale a partir de quando a contagem mudou, e não do envio, para uma contagem antiga não vencer uma nova.
-    public void ReportSupplies(int tanks, int kits, long changedAt)
+    // O baú e o inventário do personagem vão separados, para o serviço somar o inventário de cada membro.
+    public void ReportSupplies(SupplyRecord record)
     {
-        if (!Enabled || changedAt == 0 || changedAt == lastSupplies)
+        if (!Enabled || record.ChangedAt == 0 || record.ChangedAt == lastSupplies)
             return;
 
-        lastSupplies = changedAt;
-        pendingSupplies = new PendingSupplies(tanks, kits, DateTimeOffset.FromUnixTimeSeconds(changedAt).UtcDateTime);
+        static DateTime Utc(long at) => DateTimeOffset.FromUnixTimeSeconds(at).UtcDateTime;
+        lastSupplies = record.ChangedAt;
+        pendingSupplies = new PendingSupplies(record.Tanks, record.Kits, Utc(record.ChangedAt),
+            record.ChestSeenAt == 0 ? null : new SupplyPage { Tanks = record.ChestTanks, Kits = record.ChestKits }, Utc(record.ChestSeenAt),
+            record.BagsSeenAt == 0 ? null : record.BagsName, record.Bags, Utc(record.BagsSeenAt));
     }
 
     // Manda o log de diagnóstico ao serviço, que guarda só o último de cada personagem.
@@ -328,7 +332,14 @@ public sealed class SyncClient(Configuration config, Action save, Action<string>
                 age = Age(sendingActive.ReadAt, now),
                 buffs = sendingActive.Buffs.Select(b => new { name = b.Name, seconds = b.Seconds }),
             },
-            supplies = sendingSupplies == null ? null : new { tanks = sendingSupplies.Tanks, kits = sendingSupplies.Kits, age = Age(sendingSupplies.ReadAt, now) },
+            supplies = sendingSupplies is not { } stock ? null : new
+            {
+                tanks = stock.Tanks,
+                kits = stock.Kits,
+                age = Age(stock.ReadAt, now),
+                chest = stock.Chest == null ? null : new { tanks = stock.Chest.Tanks, kits = stock.Chest.Kits, age = Age(stock.ChestAt, now) },
+                bags = stock.Holder == null || stock.Bags == null ? null : new { name = stock.Holder, tanks = stock.Bags.Tanks, kits = stock.Bags.Kits, age = Age(stock.BagsAt, now) },
+            },
             plotNames = sendingNames.Select(n => new { key = n.Key, name = n.Name, indoor = n.Indoor, at = n.At }),
             plotRemovals = sendingRemovals.Select(r => new { key = r.Key, at = r.Value }),
             plots = sendingPlots.Select(p => new { key = p.Key, name = p.Name, nextWaterAt = p.NextWaterAt, dieAt = p.DieAt, indoor = p.Indoor, readyAt = p.ReadyAt, ready = p.Ready, age = Age(p.ReadAt, now) }),

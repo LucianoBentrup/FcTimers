@@ -103,6 +103,37 @@ public class FcViewTests
         Assert.Equal(495, Build(config, remote).Supplies!.Value.Tanks);
         Assert.Equal(579, Build(config).Supplies!.Value.Tanks);
     }
+
+    [Fact]
+    public void Estoque_soma_o_inventario_de_cada_personagem_e_mostra_quem_tem()
+    {
+        var config = new Configuration();
+        config.Supplies.ChestPages[1] = new SupplyPage { Tanks = 100, Kits = 300 };
+        config.Supplies.ChestAt = Now - 3600;
+        config.Supplies.Bags = new SupplyPage { Tanks = 5, Kits = 0 };
+        config.Supplies.BagsName = "Lu Bentrup";
+        config.Supplies.BagsAt = Now - 30;
+        config.Supplies.ChangedAt = Now - 30;
+        var remote = new RemoteState
+        {
+            Supplies = new RemoteSupplies
+            {
+                Tanks = 260, Kits = 376, ObservedAt = Now - 60,
+                Chest = new RemoteSupplyCount { Tanks = 200, Kits = 300, ObservedAt = Now - 60 },
+                Bags =
+                [
+                    new RemoteSupplyCount { Name = "Faire Saito", Tanks = 40, Kits = 0, ObservedAt = Now - 600 },
+                    new RemoteSupplyCount { Name = "Lu Bentrup", Tanks = 20, Kits = 76, ObservedAt = Now - 900 },
+                ],
+            },
+        };
+
+        var stock = Build(config, remote).Supplies!.Value;
+        Assert.Equal(245, stock.Tanks);
+        Assert.Equal(300, stock.Kits);
+        Assert.Equal(["Faire Saito", "Lu Bentrup"], stock.Holders!.Select(h => h.Name));
+        Assert.Equal(5, stock.Holders![1].Tanks);
+    }
     [Fact]
     public void Airship_e_sub_na_mesma_posicao_e_horario_sao_viagens_diferentes()
     {

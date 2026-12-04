@@ -123,6 +123,17 @@ public sealed class RemoteSupplies
     public int Tanks { get; set; }
     public int Kits { get; set; }
     public long ObservedAt { get; set; }
+    public RemoteSupplyCount? Chest { get; set; }
+    public List<RemoteSupplyCount> Bags { get; set; } = [];
+}
+
+// Baú da FC, ou inventário de um personagem (Name).
+public sealed class RemoteSupplyCount
+{
+    public string Name { get; set; } = string.Empty;
+    public int Tanks { get; set; }
+    public int Kits { get; set; }
+    public long ObservedAt { get; set; }
 }
 
 public sealed class RemoteVoyage
@@ -147,7 +158,10 @@ public readonly record struct HouseView(long VisitedAt, string? By);
 
 public readonly record struct PlotView(string Key, string Name, long NextWaterAt, long DieAt);
 
-public readonly record struct SupplyView(int Tanks, int Kits, long ObservedAt);
+public readonly record struct SupplyView(int Tanks, int Kits, long ObservedAt, IReadOnlyList<SupplyHolder>? Holders = null);
+
+// Tanques e kits no inventário de um personagem, fora do baú.
+public readonly record struct SupplyHolder(string Name, int Tanks, int Kits);
 
 // Horários de leitura deste PC, só em memória. Depois de reiniciar, o serviço vale até a próxima leitura.
 public sealed class LocalReadings
@@ -250,10 +264,7 @@ public sealed class FcView
         if (plots.TryGetValue("geral", out var general) && plots.Any(p => p.Key != "geral" && p.Value.WateredAt > general.WateredAt))
             plots.Remove("geral");
 
-        var stock = config.Supplies;
-        SupplyView? supplies = stock.ChangedAt == 0 ? null : new SupplyView(stock.Tanks, stock.Kits, stock.ChangedAt);
-        if (remote?.Supplies is { } shared && Local(shared.ObservedAt) > (supplies?.ObservedAt ?? 0))
-            supplies = new SupplyView(shared.Tanks, shared.Kits, Local(shared.ObservedAt));
+        var supplies = BuildSupplies(config.Supplies, remote?.Supplies, Local);
 
         // A mesma viagem lida aqui e por outro membro conta uma vez, ficando a leitura com mais itens.
         var voyages = new Dictionary<(bool, int, long), VoyageView>();
@@ -289,5 +300,35 @@ public sealed class FcView
             Supplies = supplies,
             Voyages = voyages.Values.ToList(),
         };
+    }
+
+    // Com o baú vindo do serviço, o total é o baú mais novo somado ao inventário de cada personagem,
+    // ficando a contagem mais nova de cada um. Sem ele (serviço antigo), vale o total mais novo.
+    private static SupplyView? BuildSupplies(SupplyRecord stock, RemoteSupplies? shared, Func<long, long> local)
+    {
+        var bags = new Dictionary<string, (int Tanks, int Kits, long At)>();
+        foreach (var bag in shared?.Bags ?? [])
+            bags[bag.Name] = (bag.Tanks, bag.Kits, local(bag.ObservedAt));
+        if (stock.BagsSeenAt != 0 && (!bags.TryGetValue(stock.BagsName, out var known) || stock.BagsSeenAt > known.At))
+            bags[stock.BagsName] = (stock.Bags.Tanks, stock.Bags.Kits, stock.BagsSeenAt);
+
+        var holders = bags.Where(b => b.Value.Tanks > 0 || b.Value.Kits > 0)
+            .Select(b => new SupplyHolder(b.Key, b.Value.Tanks, b.Value.Kits))
+            .OrderByDescending(h => h.Tanks).ThenByDescending(h => h.Kits).ThenBy(h => h.Name, StringComparer.Ordinal)
+            .ToList();
+
+        if (shared?.Chest is { } remoteChest)
+        {
+            var chest = (remoteChest.Tanks, remoteChest.Kits, At: local(remoteChest.ObservedAt));
+            if (stock.ChestSeenAt > chest.At)
+                chest = (stock.ChestTanks, stock.ChestKits, stock.ChestSeenAt);
+            var at = Math.Max(chest.At, bags.Values.Select(b => b.At).DefaultIfEmpty(0).Max());
+            return new SupplyView(chest.Tanks + bags.Values.Sum(b => b.Tanks), chest.Kits + bags.Values.Sum(b => b.Kits), at, holders);
+        }
+
+        SupplyView? supplies = stock.ChangedAt == 0 ? null : new SupplyView(stock.Tanks, stock.Kits, stock.ChangedAt, holders);
+        if (shared != null && local(shared.ObservedAt) > (supplies?.ObservedAt ?? 0))
+            supplies = new SupplyView(shared.Tanks, shared.Kits, local(shared.ObservedAt), holders);
+        return supplies;
     }
 }

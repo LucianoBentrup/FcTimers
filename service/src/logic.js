@@ -51,6 +51,8 @@ export const SUPPLY_MIN_SPAN = 3 * 86400;
 export const SUPPLY_WARN = 5 * 86400;
 const SUPPLY_LOG_KEEP = 14 * 86400;
 const SUPPLY_LOG_MAX = 300;
+const MAX_HOLDERS = 40;
+const EMPTY_HOLDER_KEEP = 7 * 86400;
 // Tempo que cada sub ficou pronto esperando sair de novo, para o resumo semanal.
 const IDLE_LOG_KEEP = 14 * 86400;
 const IDLE_MAX = 7 * 86400;
@@ -463,7 +465,9 @@ export function isValidUpdate(body) {
     && (f.indoor == null || typeof f.indoor === 'boolean'))) return false;
   if (!removals.every((r) => r && isName(r.key) && isTime(r.at))) return false;
   const supplies = body.supplies;
-  if (supplies != null && !(isAge(supplies.age) && isTime(supplies.tanks) && isTime(supplies.kits))) return false;
+  const isCount = (c) => c && isAge(c.age) && isTime(c.tanks) && isTime(c.kits);
+  if (supplies != null && !(isCount(supplies) && (supplies.chest == null || isCount(supplies.chest))
+    && (supplies.bags == null || (isCount(supplies.bags) && isName(supplies.bags.name))))) return false;
   if (body.buffs == null) return true;
   return isAge(body.buffs.age) && Array.isArray(body.buffs.slots) && body.buffs.slots.length <= 16
     && body.buffs.slots.every((b) => b && isSlot(b.slot) && isTime(b.itemId) && isName(b.name) && isTime(b.hours));
@@ -582,10 +586,18 @@ export function applyUpdate(state, body, now) {
   }
 
   // O estoque vale a partir de quando a contagem mudou, então a mais nova sempre vence.
+  // Com o baú e o inventário separados, o total é o baú mais o inventário de cada personagem.
   if (body.supplies) {
-    const observedAt = now - body.supplies.age;
+    let { tanks, kits } = body.supplies;
+    let observedAt = now - body.supplies.age;
+    if (applyHolders(state, body.supplies, now)) {
+      const chest = state.supplyChest;
+      const holders = Object.values(state.supplyBags ?? {});
+      tanks = chest.tanks + holders.reduce((sum, h) => sum + h.tanks, 0);
+      kits = chest.kits + holders.reduce((sum, h) => sum + h.kits, 0);
+      observedAt = Math.max(chest.observedAt, ...holders.map((h) => h.observedAt));
+    }
     if (!state.supplies || observedAt >= state.supplies.observedAt) {
-      const { tanks, kits } = body.supplies;
       const supplies = { tanks, kits, observedAt, lowWarned: false };
       // Cada contagem nova entra no histórico da previsão, em ordem de horário.
       state.supplyLog = [...(state.supplyLog ?? []).filter((p) => p.at !== observedAt), { at: observedAt, tanks, kits }]
@@ -752,6 +764,41 @@ function plotText(plot, now) {
 }
 
 // Cada plot tem a sua linha, com o próprio horário.
+// Guarda o baú e o inventário do personagem de quem mandou. Vale a contagem mais nova de cada um.
+// Devolve true quando o baú já é conhecido, para o total ser recalculado.
+function applyHolders(state, supplies, now) {
+  if (supplies.chest) {
+    const observedAt = now - supplies.chest.age;
+    if (!state.supplyChest || observedAt >= state.supplyChest.observedAt)
+      state.supplyChest = { tanks: supplies.chest.tanks, kits: supplies.chest.kits, observedAt };
+  }
+  if (supplies.bags) {
+    const bags = (state.supplyBags ??= {});
+    const { name, tanks, kits } = supplies.bags;
+    const observedAt = now - supplies.bags.age;
+    if (!bags[name] || observedAt >= bags[name].observedAt) bags[name] = { tanks, kits, observedAt };
+    for (const [key, h] of Object.entries(bags)) {
+      if (h.tanks === 0 && h.kits === 0 && h.observedAt < now - EMPTY_HOLDER_KEEP) delete bags[key];
+    }
+    const names = Object.keys(bags).sort((a, b) => bags[b].observedAt - bags[a].observedAt);
+    for (const key of names.slice(MAX_HOLDERS)) delete bags[key];
+  }
+  return Boolean(state.supplyChest && (supplies.chest || supplies.bags));
+}
+
+// Quem tem tanques ou kits no inventário, do que tem mais tanques para o que tem menos.
+export function supplyHolders(state) {
+  return Object.entries(state.supplyBags ?? {})
+    .filter(([, h]) => h.tanks > 0 || h.kits > 0)
+    .map(([name, h]) => ({ name, tanks: h.tanks, kits: h.kits, observedAt: h.observedAt }))
+    .sort((a, b) => b.tanks - a.tanks || b.kits - a.kits || a.name.localeCompare(b.name));
+}
+
+function holderLine(h) {
+  const parts = [...(h.tanks > 0 ? [plural(h.tanks, 'tanque', 'tanques')] : []), ...(h.kits > 0 ? [plural(h.kits, 'kit', 'kits')] : [])];
+  return `${shorten(h.name)}: ${parts.join(' · ')}`;
+}
+
 function renderPlots(plots, now) {
   if (plots.length === 0) return 'Nenhum dado ainda.';
   const lines = plots.map((plot) => `**${shorten(plot.name)}**: ${plotText(plot, now)}`);
@@ -897,7 +944,13 @@ export function publicState(state, voyages, now, profit = null) {
     activeBuffs: state.activeBuffs,
     plots: state.plots ?? {},
     removedPlots: state.removedPlots ?? {},
-    supplies: state.supplies ? { tanks: state.supplies.tanks, kits: state.supplies.kits, observedAt: state.supplies.observedAt } : null,
+    supplies: state.supplies ? {
+      tanks: state.supplies.tanks,
+      kits: state.supplies.kits,
+      observedAt: state.supplies.observedAt,
+      chest: state.supplyChest ?? null,
+      bags: supplyHolders(state),
+    } : null,
     voyages,
   };
 }
@@ -927,9 +980,12 @@ function airshipSummary(state, now) {
   return ['', '**✈️ Airships**', ...ships.map((s) => `${airshipLine(s, now)}${s.rank ? ` · ${s.exp}% para o próximo rank` : ''}`)];
 }
 
-export const suppliesSummary = (state, now = Math.floor(Date.now() / 1000)) => (state.supplies
-  ? suppliesText(state.supplies, bySlot(state.subs), lowTanksOf(state), supplyForecast(state, now))
-  : 'Nenhuma contagem do estoque ainda. Abra a aba do baú da FC onde ficam os tanques.');
+export function suppliesSummary(state, now = Math.floor(Date.now() / 1000)) {
+  if (!state.supplies) return 'Nenhuma contagem do estoque ainda. Abra a aba do baú da FC onde ficam os tanques.';
+  const text = suppliesText(state.supplies, bySlot(state.subs), lowTanksOf(state), supplyForecast(state, now));
+  const holders = supplyHolders(state);
+  return holders.length === 0 ? text : [text, '', ...holders.map((h) => `-# ${holderLine(h)}`)].join('\n');
+}
 
 export function lootSummary(voyages, title) {
   if (voyages.length === 0) return `**${title}**\nNenhuma viagem registrada.`;

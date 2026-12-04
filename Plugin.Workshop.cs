@@ -423,13 +423,17 @@ public sealed partial class Plugin
 
             Diagnostics.Write($"Baú da FC, página {page}: {count.Tanks} tanques, {count.Kits} kits de reparo");
             record.ChestPages[page] = new SupplyPage { Tanks = count.Tanks, Kits = count.Kits };
+            record.ChestAt = now;
             changed = true;
         }
 
-        if (Supplies.ReadBags() is { } bags && (bags.Tanks != record.Bags.Tanks || bags.Kits != record.Bags.Kits))
+        var character = CurrentCharacterName();
+        if (Supplies.ReadBags() is { } bags && (bags.Tanks != record.Bags.Tanks || bags.Kits != record.Bags.Kits || character != record.BagsName))
         {
-            Diagnostics.Write($"Inventário: {bags.Tanks} tanques, {bags.Kits} kits de reparo");
+            Diagnostics.Write($"Inventário de {character}: {bags.Tanks} tanques, {bags.Kits} kits de reparo");
             record.Bags = new SupplyPage { Tanks = bags.Tanks, Kits = bags.Kits };
+            record.BagsName = character;
+            record.BagsAt = now;
             changed = true;
         }
 

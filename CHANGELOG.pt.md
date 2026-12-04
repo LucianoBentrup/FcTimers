@@ -12,6 +12,7 @@ e é o que a janela de novidades mostra quando o plugin está em português. Reg
 
 ### Added
 - **Ícone:** o FC Companion tem ícone próprio na lista de plugins.
+- **Estoque:** mostra quem tem tanques ou materiais de reparo no inventário.
 
 ### Fixed
 - **Plantação:** a rega de outros membros é mantida, e o vaso liga pela posição.

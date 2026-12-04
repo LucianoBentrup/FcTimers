@@ -97,8 +97,20 @@ public class SupplyRecord
     public Dictionary<int, SupplyPage> ChestPages { get; set; } = [];
     public SupplyPage Bags { get; set; } = new();
 
+    // Personagem dono do inventário contado em Bags.
+    public string BagsName { get; set; } = string.Empty;
+
     // Quando o total mudou pela última vez. Uma contagem antiga nunca passa por cima de uma mais nova de outro membro.
     public long ChangedAt { get; set; }
+
+    // Quando o baú e o inventário mudaram, cada um. Configs antigas só têm ChangedAt.
+    public long ChestAt { get; set; }
+    public long BagsAt { get; set; }
+
+    public int ChestTanks => ChestPages.Values.Sum(p => p.Tanks);
+    public int ChestKits => ChestPages.Values.Sum(p => p.Kits);
+    public long ChestSeenAt => ChestPages.Count == 0 ? 0 : ChestAt != 0 ? ChestAt : ChangedAt;
+    public long BagsSeenAt => BagsName.Length == 0 ? 0 : BagsAt != 0 ? BagsAt : ChangedAt;
 
     public int Tanks => ChestPages.Values.Sum(p => p.Tanks) + Bags.Tanks;
     public int Kits => ChestPages.Values.Sum(p => p.Kits) + Bags.Kits;

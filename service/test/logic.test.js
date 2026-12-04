@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import {
   alertDeleteAt, alertPayload, applyDalamud, applyUpdate, dayOf, isValidUpdate, markSent, mergeVoyage, movedVoyageKey, needsPrice, newState, nextEvent, nextMidnight,
   lootSummary, parseUniversalis, pendingAlerts, subsSummary, suppliesSummary, priceVoyage, publicState, recentDays, recentSubAlerts, renderPanel, sectorNotice, voyageKey,
-  lastWeekly, nextWeekly, profitReport, profitSummary, supplyForecast, weeklyDue, weeklySummary, vesselKey,
+  lastWeekly, nextWeekly, profitReport, profitSummary, supplyForecast, supplyHolders, weeklyDue, weeklySummary, vesselKey,
 } from '../src/logic.js';
 import { canManage, commandPath, optionValue, verifyDiscord } from '../src/discord.js';
 
@@ -730,4 +730,41 @@ test('colheita avisa uma vez por horário de pronta', () => {
   markSent(state, harvest);
   assert.deepEqual(pendingAlerts(state, at(2, 12)).filter((a) => a.kind === 'plotHarvest'), []);
   assert.deepEqual(pendingAlerts(state, at(2, 12)).filter((a) => a.kind.startsWith('plot')), []);
+});
+
+test('estoque: o inventário de cada personagem entra no total e aparece no /fcc', () => {
+  const state = newState();
+  const report = (name, chest, bags, age = 0) => ({
+    supplies: { tanks: chest.tanks + bags.tanks, kits: chest.kits + bags.kits, age, chest: { ...chest, age }, bags: { name, ...bags, age } },
+  });
+  assert.ok(isValidUpdate(report('Faire Saito', { tanks: 200, kits: 300 }, { tanks: 40, kits: 0 })));
+  assert.ok(!isValidUpdate({ supplies: { tanks: 1, kits: 1, age: 0, bags: { tanks: 1, kits: 1, age: 0 } } }));
+
+  applyUpdate(state, report('Faire Saito', { tanks: 200, kits: 300 }, { tanks: 40, kits: 0 }), at(1, 9));
+  applyUpdate(state, { supplies: { tanks: 210, kits: 376, age: 0, bags: { name: 'Lu Bentrup', tanks: 10, kits: 76, age: 0 } } }, at(1, 10));
+  assert.equal(state.supplies.tanks, 250);
+  assert.equal(state.supplies.kits, 376);
+  assert.deepEqual(supplyHolders(state).map((h) => [h.name, h.tanks, h.kits]), [['Faire Saito', 40, 0], ['Lu Bentrup', 10, 76]]);
+  assert.match(suppliesSummary(state, at(1, 10)), /\n\n-# Faire Saito: 40 tanques\n-# Lu Bentrup: 10 tanques · 76 kits$/);
+
+  // Faire guarda os tanques no baú: o inventário zera e some da lista, e o total continua o mesmo.
+  applyUpdate(state, report('Faire Saito', { tanks: 240, kits: 300 }, { tanks: 0, kits: 0 }), at(1, 11));
+  assert.equal(state.supplies.tanks, 250);
+  assert.deepEqual(supplyHolders(state).map((h) => h.name), ['Lu Bentrup']);
+  const shared = publicState(state, [], at(1, 11)).supplies;
+  assert.deepEqual(shared.chest, { tanks: 240, kits: 300, observedAt: at(1, 11) });
+  assert.deepEqual(shared.bags.map((h) => h.name), ['Lu Bentrup']);
+
+  // Uma contagem antiga de um personagem não passa por cima da mais nova.
+  applyUpdate(state, report('Faire Saito', { tanks: 1, kits: 1 }, { tanks: 99, kits: 0 }, 3 * 3600), at(1, 11));
+  assert.equal(state.supplies.tanks, 250);
+});
+
+test('estoque: sem baú conhecido, a contagem antiga sem personagens continua valendo', () => {
+  const state = newState();
+  applyUpdate(state, { supplies: { tanks: 30, kits: 0, age: 0, bags: { name: 'Faire Saito', tanks: 30, kits: 0, age: 0 } } }, at(1, 9));
+  assert.equal(state.supplies.tanks, 30);
+  applyUpdate(state, { supplies: { tanks: 500, kits: 60, age: 0 } }, at(1, 10));
+  assert.equal(state.supplies.tanks, 500);
+  assert.match(suppliesSummary(state, at(1, 10)), /-# Faire Saito: 30 tanques$/);
 });
