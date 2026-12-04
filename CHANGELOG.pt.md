@@ -8,6 +8,15 @@ e é o que a janela de novidades mostra quando o plugin está em português. Reg
 - Os mesmos termos do plugin: submarino, airship, campo, rega, estoque, materiais de reparo, casa da FC.
 - Update grande ganha `<!-- big -->` depois da versão, e os itens dele viram cards.
 
+## [0.10.8] - 2026-12-04
+
+### Added
+- **Ícone:** o FC Companion tem ícone próprio na lista de plugins.
+
+### Fixed
+- **Plantação:** a rega de outros membros é mantida, e o vaso liga pela posição.
+- **Plantação:** Bed ainda crescendo depois do prazo não aparece mais como morto.
+
 ## [0.10.7] - 2026-11-27
 
 ### Added

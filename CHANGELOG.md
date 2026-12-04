@@ -12,6 +12,15 @@ Portuguese). Rules for every entry:
 - Same terms as the plugin: submarine, airship, field, watering, supplies, repair materials, FC house.
 - A big update gets `<!-- big -->` after its version, and its entries show as cards.
 
+## [0.10.8] - 2026-12-04
+
+### Added
+- **Icon:** FC Companion has its own icon in the plugin list.
+
+### Fixed
+- **Fields:** watering from other members is kept, and pots link by position.
+- **Fields:** a Bed still growing past its deadline no longer shows as dead.
+
 ## [0.10.7] - 2026-11-27
 
 ### Added
