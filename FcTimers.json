@@ -1,8 +1,8 @@
 {
   "Author": "Luciano",
   "Name": "FC Companion",
-  "Punchline": "Subs, loot, estoque, plantação e buffs da FC, com painel no Discord.",
-  "Description": "Acompanha os submarinos, o loot, o estoque, a plantação e os buffs da FC, e mantém um painel compartilhado no Discord.",
+  "Punchline": "Every FC timer in one window, synced with your whole company.",
+  "Description": "Keeps track of everything your Free Company runs on. Submarine and airship voyages with loot and part wear, garden plots bed by bed, the house demolition timer, FC buffs, and ceruleum and repair supplies, all on one timeline.\n\nEvery member with the plugin feeds the same picture, so the whole FC sees what's ready, what needs watering and what's coming next. Link your Discord server and the /fcc bot posts reminders, shows the panel and runs FC events.\n\nType /fcc to open.",
   "ApplicableVersion": "any",
   "Tags": [ "fc", "submarine", "timer" ]
 }
