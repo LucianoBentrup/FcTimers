@@ -13,4 +13,8 @@
     <EmbeddedResource Include="CHANGELOG.md" LogicalName="FcTimers.CHANGELOG.md" />
     <EmbeddedResource Include="CHANGELOG.pt.md" LogicalName="FcTimers.CHANGELOG.pt.md" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- O Dalamud lê o ícone do plugin de dev em images/icon.png, ao lado da DLL. -->
+    <Content Include="images\icon.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
