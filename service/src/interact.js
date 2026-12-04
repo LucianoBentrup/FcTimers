@@ -78,6 +78,8 @@ export const InteractMethods = {
 
   async interact(p) {
     const now = nowSeconds();
+    // O servidor da FC, para achar o dono quando o bot perde um canal.
+    if (p.guildId && (await this.state()).settings?.guildId !== p.guildId) await this.saveSettings({ guildId: p.guildId });
     const state = await this.state();
     const lang = langOf(state);
     const t = (key) => text(lang, key);
