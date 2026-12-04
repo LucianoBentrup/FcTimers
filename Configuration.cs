@@ -136,6 +136,9 @@ public class PlotRecord
     // Vagas por número do Bed (o vaso usa a 1). Só as plantadas.
     public Dictionary<int, BedRecord> Beds { get; set; } = [];
     public long BedsReadAt { get; set; }
+
+    // Última leitura em que algum Bed mudou (plantou, ficou pronto, colheu). Só ler não conta.
+    public long BedsChangedAt { get; set; }
     public List<BedEvent> History { get; set; } = [];
 
     public long NextWaterAt => WateredAt + WaterIntervalSeconds;

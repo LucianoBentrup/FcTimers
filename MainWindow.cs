@@ -742,22 +742,23 @@ public class MainWindow : ThemedWindow
                     ImGui.TableNextColumn();
                     var open = hasBeds && openPlots.Contains(plot.Key);
                     // Seta só nos campos com Beds; nos outros, o mesmo espaço vazio, para os nomes ficarem alinhados.
-                    var caret = ImGui.GetCursorPosX();
-                    if (hasBeds)
-                        UiKit.Icon(open ? FontAwesomeIcon.CaretDown : FontAwesomeIcon.CaretRight, UiKit.Muted);
-                    ImGui.SetCursorPosX(caret + ImGui.GetFontSize());
+                    // Seta e nome são uma área só: clicar em qualquer um abre e fecha os Beds.
+                    var start = ImGui.GetCursorPos();
                     if (hasBeds)
                     {
-                        if (ImGui.Selectable(plot.Name))
+                        var size = new Vector2(ImGui.GetFontSize() + ImGui.CalcTextSize(plot.Name).X, 0);
+                        if (ImGui.Selectable("##beds", false, ImGuiSelectableFlags.None, size))
                         {
                             if (!openPlots.Remove(plot.Key))
                                 openPlots.Add(plot.Key);
                         }
+
+                        ImGui.SetCursorPos(start);
+                        UiKit.Icon(open ? FontAwesomeIcon.CaretDown : FontAwesomeIcon.CaretRight, UiKit.Muted);
                     }
-                    else
-                    {
-                        ImGui.TextUnformatted(plot.Name);
-                    }
+
+                    ImGui.SetCursorPosX(start.X + ImGui.GetFontSize());
+                    ImGui.TextUnformatted(plot.Name);
 
                     if (plot.NextWaterAt == 0)
                     {

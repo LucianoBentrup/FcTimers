@@ -115,9 +115,15 @@ public static class Beds
 
     public static long LastCare(BedRecord bed) => Math.Max(bed.TendedAt, bed.PlantedAt);
 
+    // Quando o estado do campo mudou de verdade: rega, cuidado, plantio ou Bed mudando. Vale como hora da leitura
+    // mandada ao serviço, para uma leitura que não viu nada novo não passar por cima da rega de outro membro.
+    public static long LastChange(PlotRecord plot)
+        => Math.Max(Math.Max(plot.WateredAt, plot.BedsChangedAt), plot.Beds.Values.Select(LastCare).DefaultIfEmpty(0).Max());
+
     // Compara a leitura com o último estado e guarda só o que mudou. plantedAt diz quando o próprio jogador
     // plantou naquela vaga, pela mensagem do jogo.
-    public static List<BedEvent> Apply(PlotRecord plot, IReadOnlyList<BedSlot> slots, long now, Func<int, long?>? plantedAt = null)
+    // knownWateredAt: rega do campo vista por outro membro, que vale na primeira leitura se for mais nova.
+    public static List<BedEvent> Apply(PlotRecord plot, IReadOnlyList<BedSlot> slots, long now, Func<int, long?>? plantedAt = null, long knownWateredAt = 0)
     {
         var events = new List<BedEvent>();
         var firstRead = plot.BedsReadAt == 0;
@@ -152,7 +158,7 @@ public static class Beds
                 }
 
                 // Na primeira leitura, a última rega conhecida do campo vale para todas as vagas.
-                bed.TendedAt = firstRead ? plot.WateredAt : bed.PlantedAt;
+                bed.TendedAt = firstRead ? Math.Max(plot.WateredAt, knownWateredAt) : bed.PlantedAt;
                 if (IsReady(bed) && !firstRead)
                     bed.ReadyAt = now;
                 plot.Beds[number] = bed;
@@ -176,6 +182,8 @@ public static class Beds
         }
 
         plot.BedsReadAt = now;
+        if (events.Count > 0)
+            plot.BedsChangedAt = now;
         AddHistory(plot, events);
         return events;
     }
