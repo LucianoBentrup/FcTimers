@@ -57,7 +57,7 @@ export const TEXT = {
     noEventsChannel: 'Pick the events channel first: Manage, then Events here.',
     cantCreate: (role) => `Only managers${role ? ` and <@&${role}>` : ''} can create events.`,
     pickType: 'What kind of event?',
-    group: 'Group content', gathering: 'Gathering', other: 'Other', back: 'Back',
+    group: 'Group content', gathering: 'Social', other: 'Other', back: 'Back',
     modalTitle: (type) => `New event: ${type}`,
     fTitle: 'Title', fWhen: 'Date and time', fWhenHint: 'Tue 21:00 · tomorrow 20:30 · 2026-12-02 21:00',
     fDuty: 'Duty', fLocation: 'Location', fWhat: 'What', fDesc: 'Description',
