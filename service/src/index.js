@@ -522,7 +522,7 @@ export class FcState extends DurableObject {
       const response = await transport.create(alertPayload(alert, this.roleId));
       if (response.retryAt) return response.retryAt;
       if (!response.ok) {
-        console.error(`Discord respondeu ${response.status} ao avisar`);
+        console.error(`Discord respondeu ${response.status} ao avisar (${transport.via}): ${response.error}`);
         return Date.now() + RETRY_MS;
       }
 
@@ -551,7 +551,7 @@ export class FcState extends DurableObject {
     const payload = weeklySummary(state, await this.voyagesSince(now, 16), now);
     const response = await transport.create(payload);
     if (!response.ok) {
-      console.error(`Discord respondeu ${response.status} ao resumo semanal`);
+      console.error(`Discord respondeu ${response.status} ao resumo semanal (${transport.via}): ${response.error}`);
       return Date.now() + RETRY_MS;
     }
     const latest = (await this.ctx.storage.get('state')) ?? newState();
@@ -709,7 +709,7 @@ export class FcState extends DurableObject {
 
     if (response.retryAt) return response.retryAt;
     if (!response.ok) {
-      console.error(`Discord respondeu ${response.status}`);
+      console.error(`Discord respondeu ${response.status} ao painel (${transport.via}): ${response.error}`);
       return Date.now() + RETRY_MS;
     }
     if (!messageId) messageId = response.id;

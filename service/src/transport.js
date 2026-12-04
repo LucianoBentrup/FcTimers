@@ -1,12 +1,12 @@
 // Para onde vão as mensagens do serviço. Dois jeitos, com a mesma cara:
 //   webhook: o de sempre, configurado no DISCORD_WEBHOOK. Não aceita botões.
 //   bot:     o usuário de bot do app, num canal escolhido pelo /fcc. Aceita botões e manda DM.
-// Cada chamada devolve { ok, status, id, retryAt }. Nada aqui lê ou grava o estado.
+// Cada chamada devolve { ok, status, id, retryAt, error }. Nada aqui lê ou grava o estado.
 
 export const DISCORD_API = 'https://discord.com/api/v10';
 
 async function result(response) {
-  const out = { ok: response.ok, status: response.status, id: null, retryAt: null };
+  const out = { ok: response.ok, status: response.status, id: null, retryAt: null, error: null };
   if (response.status === 429) {
     const seconds = Number(response.headers.get('Retry-After')) || 5;
     out.retryAt = Date.now() + ((seconds + 1) * 1000);
@@ -18,6 +18,8 @@ async function result(response) {
       // Resposta sem corpo.
     }
   }
+  // O corpo do erro traz o código do Discord (50001 sem acesso, 50013 sem permissão).
+  if (!response.ok) out.error = (await response.text().catch(() => '')).slice(0, 200);
   return out;
 }
 
