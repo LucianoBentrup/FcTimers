@@ -8,11 +8,18 @@ e é o que a janela de novidades mostra quando o plugin está em português. Reg
 - Os mesmos termos do plugin: submarino, airship, campo, rega, estoque, materiais de reparo, casa da FC.
 - Update grande ganha `<!-- big -->` depois da versão, e os itens dele viram cards.
 
+## [0.10.9] - 2026-12-04
+
+### Added
+- **Estoque:** mostra quem tem tanques ou materiais de reparo no inventário.
+
+### Changed
+- **Discord:** aviso recusado é pulado, e o dono do servidor recebe uma DM.
+
 ## [0.10.8] - 2026-12-04
 
 ### Added
 - **Ícone:** o FC Companion tem ícone próprio na lista de plugins.
-- **Estoque:** mostra quem tem tanques ou materiais de reparo no inventário.
 
 ### Fixed
 - **Plantação:** a rega de outros membros é mantida, e o vaso liga pela posição.
