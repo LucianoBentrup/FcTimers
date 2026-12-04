@@ -3,7 +3,7 @@
     "Author": "Luciano",
     "Name": "FC Companion",
     "InternalName": "FcTimers",
-    "AssemblyVersion": "0.10.8.0",
+    "AssemblyVersion": "0.10.9.0",
     "Description": "Keeps track of everything your Free Company runs on. Submarine and airship voyages with loot and part wear, garden plots bed by bed, the house demolition timer, FC buffs, and ceruleum and repair supplies, all on one timeline.\n\nEvery member with the plugin feeds the same picture, so the whole FC sees what's ready, what needs watering and what's coming next. Link your Discord server and the /fcc bot posts reminders, shows the panel and runs FC events.\n\nType /fcc to open.",
     "ApplicableVersion": "any",
     "Tags": [
@@ -25,6 +25,6 @@
     "IsHide": false,
     "IsTestingExclusive": false,
     "IconUrl": "https://raw.githubusercontent.com/LucianoBentrup/FcTimers/main/images/icon.png",
-    "LastUpdate": 1796420413
+    "LastUpdate": 1796423245
   }
 ]

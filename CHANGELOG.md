@@ -12,11 +12,18 @@ Portuguese). Rules for every entry:
 - Same terms as the plugin: submarine, airship, field, watering, supplies, repair materials, FC house.
 - A big update gets `<!-- big -->` after its version, and its entries show as cards.
 
+## [0.10.9] - 2026-12-04
+
+### Added
+- **Supplies:** shows who has tanks or repair materials in their inventory.
+
+### Changed
+- **Discord:** a refused alert is skipped, and the server owner gets a DM.
+
 ## [0.10.8] - 2026-12-04
 
 ### Added
 - **Icon:** FC Companion has its own icon in the plugin list.
-- **Supplies:** shows who has tanks or repair materials in their inventory.
 
 ### Fixed
 - **Fields:** watering from other members is kept, and pots link by position.
