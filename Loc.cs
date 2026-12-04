@@ -174,6 +174,16 @@ public static class L
 
     public static string RepairsHint(int perRepair, int subs) => T($"Um reparo dos {subs} submarinos usa {perRepair} materiais.", $"Repairing all {subs} submarines takes {perRepair} materials.");
     public static string RoundsHint(int perRound, int subs) => T($"Uma rodada dos {subs} submarinos usa {perRound} tanques.", $"One round of all {subs} submarines takes {perRound} tanks.");
+    public static string Holder(string name, int tanks, int kits)
+    {
+        var parts = new System.Collections.Generic.List<string>();
+        if (tanks > 0)
+            parts.Add(T($"{tanks:N0} {(tanks == 1 ? "tanque" : "tanques")}", $"{tanks:N0} {(tanks == 1 ? "tank" : "tanks")}"));
+        if (kits > 0)
+            parts.Add(T($"{kits:N0} {(kits == 1 ? "material" : "materiais")}", $"{kits:N0} {(kits == 1 ? "material" : "materials")}"));
+        return $"{name}: {string.Join(" · ", parts)}";
+    }
+
     public static string CountedNow => T("Contado agora no baú e no inventário", "Counted just now in the chest and inventory");
     public static string CountedAgo(string time) => T($"Contado há {time} no baú e no inventário", $"Counted {time} ago in the chest and inventory");
 

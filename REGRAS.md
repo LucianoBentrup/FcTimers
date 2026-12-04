@@ -175,3 +175,8 @@
 - 10 códigos errados por hora, por dono e por IP. Depois disso, o serviço recusa até a hora passar.
 - Ligar a conta do Discord é opcional e só serve pros eventos e pra DM. No `/fcc`, em Eventos, **Ligar minha conta** mostra um código de 6 dígitos só pra quem pediu, e o dono digita no jogo. O código vale 15 minutos e uma vez só. Uma conta do Discord liga a um dono só.
 - **Compatibilidade:** a chave da FC (`FC_KEY`) e o webhook continuam valendo nesta versão, só pra FC antiga. Saem na versão seguinte.
+
+## Estoque
+- O plugin conta o baú da FC e o inventário do próprio personagem, e manda os dois separados, com o nome do personagem. Nunca lê o inventário de outro jogador.
+- O total é o baú mais o inventário de cada personagem, valendo a contagem mais nova de cada um.
+- Quem tem tanques ou materiais de reparo no inventário aparece no card Estoque e na seção Estoque do `/fcc`, uma linha por personagem. O painel do canal mostra só o total.

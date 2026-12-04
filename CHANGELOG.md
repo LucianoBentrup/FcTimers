@@ -16,6 +16,7 @@ Portuguese). Rules for every entry:
 
 ### Added
 - **Icon:** FC Companion has its own icon in the plugin list.
+- **Supplies:** shows who has tanks or repair materials in their inventory.
 
 ### Fixed
 - **Fields:** watering from other members is kept, and pots link by position.

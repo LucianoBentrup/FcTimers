@@ -392,7 +392,7 @@ public sealed partial class Plugin : IDalamudPlugin
         else
             lastIndoorHouse = null;
 
-        Sync.ReportSupplies(Config.Supplies.Tanks, Config.Supplies.Kits, Config.Supplies.ChangedAt);
+        Sync.ReportSupplies(Config.Supplies);
 
         foreach (var (key, plot) in Config.Plots.Where(p => p.Value.WateredAt != 0 || p.Value.Beds.Count > 0))
         {

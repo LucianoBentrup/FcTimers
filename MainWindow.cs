@@ -388,6 +388,9 @@ public class MainWindow : ThemedWindow
         if (repairs >= 0)
             UiKit.Tooltip(L.RepairsHint(kitsPerRepair, subs));
 
+        foreach (var holder in stock.Holders ?? [])
+            ImGui.TextColored(UiKit.Muted, L.Holder(holder.Name, holder.Tanks, holder.Kits));
+
         var age = now - stock.ObservedAt;
         ImGui.TextColored(UiKit.Muted, age < 60 ? L.CountedNow : L.CountedAgo(UiKit.DaysOrTime(age)));
     }
