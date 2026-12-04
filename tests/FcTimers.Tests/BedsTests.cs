@@ -150,4 +150,17 @@ public class BedsTests
         Beds.Apply(plot, Slots((Paprika, 4)), Now + 1200);
         Assert.Equal(Now + 1200, Beds.LastChange(plot));
     }
+
+    [Fact]
+    public void Bed_vivo_depois_da_hora_de_morrer_fica_sem_rega_conhecida()
+    {
+        var plot = new PlotRecord { WateredAt = Now - 12 * 86400 };
+        Beds.Apply(plot, Slots((Paprika, 2), (Paprika, 2)), Now - 12 * 86400);
+        Beds.Tend(plot, 2, Now - 3600);
+
+        Beds.Apply(plot, Slots((Paprika, 2), (Paprika, 2)), Now);
+
+        Assert.Equal(0, plot.Beds[1].TendedAt);
+        Assert.Equal(Now - 3600 + PlotRecord.WaterIntervalSeconds, Beds.Summarize(plot, Now).NextWaterAt);
+    }
 }

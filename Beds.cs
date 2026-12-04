@@ -169,6 +169,11 @@ public static class Beds
                 continue;
             }
 
+            // Ainda crescendo depois da hora em que teria morrido: a última rega guardada está errada.
+            // Fica sem rega conhecida até o próximo cuidado, em vez de dar o campo como morto.
+            if (slot.Phase != ReadyPhase && old.TendedAt > 0 && LastCare(old) + DieAfterSeconds(old.Seed) < now)
+                old.TendedAt = 0;
+
             if (old.Phase != slot.Phase)
             {
                 if (slot.Phase == ReadyPhase)
