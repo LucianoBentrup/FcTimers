@@ -13,7 +13,7 @@ import {
   DEFERRED_UPDATE_MESSAGE, fcFor, LEGACY, MESSAGE_COMPONENT, MODAL_SUBMIT, panelComponents, parseCustomId, setupMessage, text, userOf,
 } from './menu.js';
 import { langOf } from './texts.js';
-import { DISCORD_API, transportFor, transportOf } from './transport.js';
+import { DISCORD_API, sendDm, transportFor, transportOf } from './transport.js';
 import { charactersOf } from './link.js';
 import { LEGACY_FC } from './registry.js';
 
@@ -21,6 +21,8 @@ export { Registry } from './registry.js';
 
 const DEBOUNCE_MS = 2000;
 const RETRY_MS = 60000;
+// Erros em que tentar de novo não adianta: sem acesso, sem permissão, canal ou webhook apagado.
+const REFUSED = [401, 403, 404];
 const MAX_BODY_BYTES = 256 * 1024;
 const MAX_LOGS = 10;
 const MAX_LOG_NAME = 40;
@@ -521,18 +523,56 @@ export class FcState extends DurableObject {
     for (const alert of pendingAlerts(state, now)) {
       const response = await transport.create(alertPayload(alert, this.roleId));
       if (response.retryAt) return response.retryAt;
+      const refused = REFUSED.includes(response.status);
       if (!response.ok) {
         console.error(`Discord respondeu ${response.status} ao avisar (${transport.via}): ${response.error}`);
-        return Date.now() + RETRY_MS;
+        // Aviso recusado é pulado: não segura os outros. Erro do Discord (5xx) tenta de novo.
+        if (!refused) return Date.now() + RETRY_MS;
       }
+      await this.channelStatus(transport.via, response);
 
       // O estado pode ter mudado durante o envio. Marca só o que entrou neste aviso.
       const latest = (await this.ctx.storage.get('state')) ?? newState();
       markSent(latest, alert);
-      latest.alerts = [...(latest.alerts ?? []), { id: response.id, deleteAt: alertDeleteAt(now), kind: alert.kind, via: transport.via }];
+      if (response.ok) latest.alerts = [...(latest.alerts ?? []), { id: response.id, deleteAt: alertDeleteAt(now), kind: alert.kind, via: transport.via }];
       await this.ctx.storage.put('state', latest);
     }
     return null;
+  }
+
+  // Canal que o bot perdeu: uma DM para o dono do servidor por canal e por erro. Volta a valer quando o canal funciona.
+  async channelStatus(via, response) {
+    const lost = (await this.ctx.storage.get('lostChannels')) ?? {};
+    if (response.ok) {
+      if (via in lost) {
+        delete lost[via];
+        await this.ctx.storage.put('lostChannels', lost);
+      }
+      return;
+    }
+    if (!REFUSED.includes(response.status) || lost[via] === response.status) return;
+    lost[via] = response.status;
+    await this.ctx.storage.put('lostChannels', lost);
+
+    const owner = await this.guildOwner();
+    if (!owner) return;
+    const where = via.startsWith('bot:') ? `<#${via.slice(4)}>` : 'the alerts webhook';
+    const content = `⚠️ FC Companion can't post in ${where} (Discord ${response.status}). Alerts there are being skipped.`;
+    const sent = await sendDm(this.env.DISCORD_BOT_TOKEN, owner, { content, allowed_mentions: { parse: [] } }, this.env.DISCORD_API ?? DISCORD_API);
+    if (!sent.ok) console.error(`Discord respondeu ${sent.status} à DM do dono: ${sent.error}`);
+  }
+
+  // Dono do servidor do Discord desta FC. O servidor fica gravado no primeiro uso do /fcc.
+  async guildOwner() {
+    const state = (await this.ctx.storage.get('state')) ?? newState();
+    const guildId = state.settings?.guildId ?? (this.legacy ? this.env.DISCORD_GUILD_ID : null);
+    if (!guildId || !this.env.DISCORD_BOT_TOKEN) return null;
+    try {
+      const response = await fetch(`${this.env.DISCORD_API ?? DISCORD_API}/guilds/${guildId}`, { headers: { Authorization: `Bot ${this.env.DISCORD_BOT_TOKEN}` } });
+      return response.ok ? ((await response.json()).owner_id ?? null) : null;
+    } catch {
+      return null;
+    }
   }
 
   // Resumo da semana, toda segunda às 9h. Não marca ninguém e não se apaga como os avisos.
@@ -550,6 +590,7 @@ export class FcState extends DurableObject {
     if (!transport) return null;
     const payload = weeklySummary(state, await this.voyagesSince(now, 16), now);
     const response = await transport.create(payload);
+    await this.channelStatus(transport.via, response);
     if (!response.ok) {
       console.error(`Discord respondeu ${response.status} ao resumo semanal (${transport.via}): ${response.error}`);
       return Date.now() + RETRY_MS;
@@ -708,6 +749,7 @@ export class FcState extends DurableObject {
     if (!messageId) response = await transport.create(panelBody);
 
     if (response.retryAt) return response.retryAt;
+    await this.channelStatus(transport.via, response);
     if (!response.ok) {
       console.error(`Discord respondeu ${response.status} ao painel (${transport.via}): ${response.error}`);
       return Date.now() + RETRY_MS;

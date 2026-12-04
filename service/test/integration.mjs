@@ -37,7 +37,13 @@ const discord = createServer((req, res) => {
     }
     if (req.method === 'GET' && req.url.startsWith('/api/v10/guilds/')) {
       calls.push({ method: 'GET', url: req.url });
-      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ id: req.url.split('/').at(-1), name: 'Servidor Teste' }));
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ id: req.url.split('/').at(-1), name: 'Servidor Teste', owner_id: '4242' }));
+      return;
+    }
+    // Canal 403: o bot não tem acesso.
+    if (req.url.startsWith('/api/v10/channels/403/')) {
+      calls.push({ method: req.method, url: req.url, refused: true });
+      res.writeHead(403, { 'Content-Type': 'application/json' }).end(JSON.stringify({ message: 'Missing Access', code: 50001 }));
       return;
     }
     const id = req.url.match(/messages\/(\d+)/)?.[1];
@@ -543,6 +549,24 @@ try {
   const newMenu = await (await interaction(elsewhere(command('fcc')))).json();
   assert.equal(newMenu.type, 4);
   ok('servidor novo cria a própria FC pelo /fcc');
+
+  // Canal de avisos sem acesso: o aviso é pulado, o dono recebe uma DM só, e o próximo aviso sai no canal novo.
+  const lostAt = calls.length;
+  await interaction(inChannel(click('fc:do:alerts-here', '32'), '403'));
+  const lostBack = Math.floor(Date.now() / 1000) + 3;
+  await post({ subs: [{ slot: 3, name: 'Lumi', returnTime: lostBack, age: 0 }] });
+  await waitFor(() => calls.slice(lostAt).some((c) => c.method === 'POST' && c.body?.recipient_id === '4242'), 'DM para o dono');
+  const dmChannel = calls.slice(lostAt).find((c) => c.body?.recipient_id === '4242').messageId;
+  await waitFor(() => calls.slice(lostAt).some((c) => c.url === `/api/v10/channels/${dmChannel}/messages` && /<#403>.*403/.test(c.body?.content ?? '')), 'texto da DM');
+  await post({ subs: [{ slot: 4, name: 'Nix', returnTime: lostBack + 1800, age: 0 }, { slot: 3, name: 'Lumi', returnTime: lostBack, age: 0 }] });
+  await sleep(4000);
+  assert.equal(calls.slice(lostAt).filter((c) => c.refused && c.method === 'POST').length, 1, 'o aviso recusado não é repetido');
+  assert.equal(calls.slice(lostAt).filter((c) => c.body?.recipient_id === '4242').length, 1, 'uma DM só');
+  const backHere = calls.length;
+  await interaction(inChannel(click('fc:do:alerts-here', '32'), '500'));
+  await post({ subs: [{ slot: 3, name: 'Lumi', returnTime: Math.floor(Date.now() / 1000) + 3, age: 0 }] });
+  await waitFor(() => calls.slice(backHere).some((c) => c.url === '/api/v10/channels/500/messages' && /Lumi/.test(c.body?.content ?? '')), 'aviso no canal novo');
+  ok('aviso recusado é pulado e o dono recebe uma DM');
 
   console.log(`TODOS PASSARAM (${passed})`);
   exitCode = 0;
