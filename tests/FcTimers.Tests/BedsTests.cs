@@ -126,4 +126,28 @@ public class BedsTests
         plot.Beds.Remove(1);
         Assert.Equal(Now - 60, Beds.HarvestAlertAt(plot));
     }
+
+    [Fact]
+    public void Primeira_leitura_usa_a_rega_mais_nova_entre_este_PC_e_o_servico()
+    {
+        var plot = new PlotRecord { WateredAt = Now - 10 * 86400 };
+
+        Beds.Apply(plot, Slots((Paprika, 2), (Glazenut, 3)), Now, knownWateredAt: Now - 3600);
+
+        Assert.All(plot.Beds.Values, b => Assert.Equal(Now - 3600, b.TendedAt));
+        Assert.Equal(Now - 3600 + PlotRecord.WaterIntervalSeconds, Beds.Summarize(plot, Now).NextWaterAt);
+    }
+
+    [Fact]
+    public void Leitura_sem_mudanca_nao_conta_como_novidade_para_o_servico()
+    {
+        var plot = new PlotRecord { WateredAt = Now - 10 * 86400 };
+        Beds.Apply(plot, Slots((Paprika, 2)), Now);
+        Beds.Apply(plot, Slots((Paprika, 2)), Now + 600);
+
+        Assert.Equal(Now - 10 * 86400, Beds.LastChange(plot));
+
+        Beds.Apply(plot, Slots((Paprika, 4)), Now + 1200);
+        Assert.Equal(Now + 1200, Beds.LastChange(plot));
+    }
 }

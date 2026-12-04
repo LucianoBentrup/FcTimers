@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using Lumina.Excel.Sheets;
@@ -12,6 +13,7 @@ public sealed partial class Plugin
     private static readonly TimeSpan BedReadInterval = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan PlantMarkWindow = TimeSpan.FromMinutes(5);
     private const int MaxSiblingDistance = 60;
+    private const float MaxTargetDistance = 0.3f;
 
     private readonly Dictionary<ushort, string> seedNames = [];
 
@@ -50,7 +52,7 @@ public sealed partial class Plugin
                 continue;
 
             var first = plot.BedsReadAt == 0;
-            var events = Beds.Apply(plot, slots, now, bed => PlantMark(key, bed));
+            var events = Beds.Apply(plot, slots, now, bed => PlantMark(key, bed), first ? RemoteWateredAt(key) : 0);
             foreach (var e in events)
                 Diagnostics.Write($"{plot.Name}, Bed {e.Bed}: {e.Kind} {SeedName(e.Seed)}");
             changed |= first || events.Count > 0;
@@ -59,6 +61,10 @@ public sealed partial class Plugin
         if (changed)
             SaveConfig();
     }
+
+    // Rega do campo pelo serviço (outro membro ou outro PC). 0: nada lá.
+    private long RemoteWateredAt(string key)
+        => Sync.Remote?.Plots.GetValueOrDefault(key) is { NextWaterAt: > 0 } shared ? shared.NextWaterAt - PlotRecord.WaterIntervalSeconds : 0;
 
     private long? PlantMark(string key, int bed)
     {
@@ -205,17 +211,35 @@ public sealed partial class Plugin
         if (target == null)
             return [];
 
+        // Fora, o alvo é o próprio objeto da lista. Dentro de casa (vasos), o alvo é outro objeto no mesmo lugar.
         var address = (GameObject*)target.Address;
+        var position = target.Position;
         var count = Math.Min((int)objects->ObjectArray.ObjectCount, objects->ObjectArray.Objects.Length);
+        var nearest = -1;
+        var nearestDistance = MaxTargetDistance;
         for (var i = 0; i < count; i++)
         {
-            if (objects->ObjectArray.Objects[i].Value != address)
+            var item = objects->ObjectArray.Objects[i].Value;
+            if (item == null)
                 continue;
-            var housing = (HousingObject*)address;
-            return new[] { housing->HousingObjectId.EntryId, (ushort)housing->HousingFurnitureIndex, (ushort)i }.Distinct().ToArray();
+            if (item == address)
+            {
+                nearest = i;
+                break;
+            }
+
+            var distance = Vector3.Distance(((GameObject*)item)->Position, position);
+            if (distance < nearestDistance)
+            {
+                nearest = i;
+                nearestDistance = distance;
+            }
         }
 
-        return [];
+        if (nearest < 0)
+            return [];
+        var housing = (HousingObject*)objects->ObjectArray.Objects[nearest].Value;
+        return new[] { housing->HousingObjectId.EntryId, (ushort)housing->HousingFurnitureIndex, (ushort)nearest }.Distinct().ToArray();
     }
 
     private void ApplyPendingLink(string key, PlotRecord plot)

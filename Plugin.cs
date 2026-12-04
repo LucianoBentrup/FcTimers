@@ -403,7 +403,7 @@ public sealed partial class Plugin : IDalamudPlugin
             }
 
             var beds = Beds.Summarize(plot, now);
-            Sync.ReportPlot(key, plot.Name, Math.Max(plot.WateredAt, plot.BedsReadAt), beds.NextWaterAt, beds.DieAt, plot.Indoor, Beds.HarvestAlertAt(plot), beds.Ready);
+            Sync.ReportPlot(key, plot.Name, Beds.LastChange(plot), beds.NextWaterAt, beds.DieAt, plot.Indoor, Beds.HarvestAlertAt(plot), beds.Ready);
         }
 
         if (DateTime.UtcNow >= autoLogAt && !Sync.SendingLog)
