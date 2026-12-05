@@ -114,4 +114,5 @@ test('o webhook do wrangler.toml só serve à FC antiga', async () => {
   assert.equal(transportOf('alerts', {}, env, true).via, 'webhook');
   assert.equal(transportFor(undefined, env), null);
   assert.equal(transportOf('panel', { panelChannel: '9' }, { ...env, DISCORD_BOT_TOKEN: 'x' }).via, 'bot:9');
+  assert.equal(transportOf('panel', { alertsChannel: '8' }, { ...env, DISCORD_BOT_TOKEN: 'x' }).via, 'bot:8', 'painel sem canal vai com os alertas');
 });

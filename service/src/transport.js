@@ -62,11 +62,12 @@ export function transportFor(via, env, legacy = false) {
 }
 
 // Onde sai cada tipo de mensagem agora. Com o bot configurado e o canal escolhido, pelo bot; senão, pelo webhook.
-// kind: 'panel' | 'alerts' | 'events'. Alertas sem canal próprio vão para o canal do painel.
+// kind: 'panel' | 'alerts' | 'events'. Alertas sem canal próprio vão para o canal do painel, e o painel sem canal
+// próprio vai para o dos alertas: com o bot, o webhook só fica para quem não escolheu canal nenhum.
 export function channelFor(kind, settings = {}) {
   if (kind === 'events') return settings.eventsChannel ?? null;
   if (kind === 'alerts') return settings.alertsChannel ?? settings.panelChannel ?? null;
-  return settings.panelChannel ?? null;
+  return settings.panelChannel ?? settings.alertsChannel ?? null;
 }
 
 export function transportOf(kind, settings, env, legacy = false) {

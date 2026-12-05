@@ -162,7 +162,7 @@ export const InteractMethods = {
       case 'supplies': return sectionEmbed(t('suppliesTitle'), suppliesSummary(state, now));
       case 'profit': return sectionEmbed(t('profitTitle'), profitSummary(await this.profit(now)));
       case 'manage': {
-        const channels = t('channels')(settings.panelChannel, settings.alertsChannel, settings.eventsChannel);
+        const channels = t('channels')(settings.panelChannel ?? settings.alertsChannel, settings.alertsChannel, settings.eventsChannel);
         return sectionEmbed(t('manageTitle'), channels);
       }
       case 'events': {

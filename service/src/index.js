@@ -767,7 +767,8 @@ export class FcState extends DurableObject {
     await this.channelStatus(transport.via, response);
     if (!response.ok) {
       console.error(`Discord respondeu ${response.status} ao painel (${transport.via}): ${response.error}`);
-      return Date.now() + RETRY_MS;
+      // Canal recusado: espera a próxima mudança em vez de tentar a cada minuto.
+      return REFUSED.includes(response.status) ? null : Date.now() + RETRY_MS;
     }
     if (!messageId) messageId = response.id;
 
