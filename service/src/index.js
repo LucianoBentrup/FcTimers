@@ -209,7 +209,7 @@ async function handleLink(request, env, pathname) {
       code: body.code, gameFcId: body.fcId, gameFcName: cleanFcName(body.fcName), owner: body.owner, ip, requester: body.requester,
     });
     if (result.error) return json({ error: result.error, fcName: result.fcName ?? null, serverName: result.serverName ?? null }, status[result.error]);
-    await ask(fcStub(result.fc), '/link/owner', { owner: body.owner, characters: charactersOf(body.characters, body.fcId) });
+    await ask(fcStub(result.fc), '/link/owner', { fc: result.fc, owner: body.owner, characters: charactersOf(body.characters, body.fcId) });
     // status "pending": pedido enviado, esperando o dono da FC ou um admin aceitar no plugin.
     return json({
       token: result.token, fcName: result.fcName, serverName: result.serverName, relinked: result.relinked, status: result.status, role: result.role,
@@ -554,12 +554,27 @@ export class FcState extends DurableObject {
     lost[via] = response.status;
     await this.ctx.storage.put('lostChannels', lost);
 
-    const owner = await this.guildOwner();
-    if (!owner) return;
-    const where = via.startsWith('bot:') ? `<#${via.slice(4)}>` : 'the alerts webhook';
+    if (!this.env.DISCORD_BOT_TOKEN) return;
+    const { users, guildName } = await this.fcManagers();
+    // Ninguém da gerência com Discord ligado: vai para o dono do servidor.
+    const owner = users.length === 0 ? await this.guildOwner() : null;
+    const where = via.startsWith('bot:') ? `<#${via.slice(4)}>${guildName ? ` (${guildName})` : ''}` : 'the alerts webhook';
     const content = `⚠️ FC Companion can't post in ${where} (Discord ${response.status}). Alerts there are being skipped.`;
-    const sent = await sendDm(this.env.DISCORD_BOT_TOKEN, owner, { content, allowed_mentions: { parse: [] } }, this.env.DISCORD_API ?? DISCORD_API);
-    if (!sent.ok) console.error(`Discord respondeu ${sent.status} à DM do dono: ${sent.error}`);
+    for (const user of owner ? [owner] : users) {
+      const sent = await sendDm(this.env.DISCORD_BOT_TOKEN, user, { content, allowed_mentions: { parse: [] } }, this.env.DISCORD_API ?? DISCORD_API);
+      if (!sent.ok) console.error(`Discord respondeu ${sent.status} à DM de canal perdido: ${sent.error}`);
+    }
+  }
+
+  // Contas do Discord ligadas ao dono e aos admins da FC, uma vez cada.
+  async fcManagers() {
+    const state = (await this.ctx.storage.get('state')) ?? newState();
+    const fc = state.settings?.fc ?? (this.legacy ? LEGACY_FC : null);
+    if (!fc) return { users: [], guildName: null };
+    const { owners = [], guildName = null } = await ask(registryOf(this.env), '/managers', { fc });
+    const linked = state.links?.owners ?? {};
+    const users = [...new Set(owners.map((o) => linked[o]?.discordUser).filter(Boolean))];
+    return { users, guildName };
   }
 
   // Dono do servidor do Discord desta FC. O servidor fica gravado no primeiro uso do /fcc.

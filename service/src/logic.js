@@ -334,6 +334,29 @@ function plotNames(plots) {
   return ` (${joinList(names)})`;
 }
 
+// TESTE: um aviso de cada tipo, com dados de exemplo, para conferir o canal. Tirar depois da fase de testes.
+export function sampleAlerts(now) {
+  const subs = [{ name: 'Sub Teste', returnTime: now, details: { condition: 30, kits: 4 } }];
+  const plots = [{ name: 'Vaso Teste', indoor: true, nextWaterAt: now, dieAt: now + 3600 }, { name: 'Canteiro', indoor: false, nextWaterAt: now, dieAt: now + 7200 }];
+  return [
+    { kind: 'subReady', subs },
+    { kind: 'subReminder', subs },
+    { kind: 'subForgotten', subs },
+    { kind: 'repairNeeded', subs, supplies: { tanks: 120, kits: 30 } },
+    { kind: 'airshipReady', subs: [{ name: 'Airship Teste' }] },
+    { kind: 'plotReady', plots },
+    { kind: 'plotReminder', plots },
+    { kind: 'plotHarvest', plots: [{ name: 'Canteiro Teste' }] },
+    { kind: 'plotForgotten', plots: [{ name: 'Vaso Teste' }] },
+    { kind: 'plotDying', plots },
+    { kind: 'wheelReady', wheels: [{ name: 'Roda Teste' }] },
+    { kind: 'houseIdle', house: { visitedAt: now - (HOUSE_WARNINGS[0] * 86400) }, step: HOUSE_WARNINGS[0] },
+    { kind: 'suppliesLow', supplies: { tanks: 10, kits: 5 }, lowTanks: 100, perVoyage: 0, perRound: 0, now },
+    { kind: 'marketDrop', notice: { subName: 'Sub Teste', items: [{ count: 1, name: 'Item Teste', marketValue: 100000 }], world: 'Teste' } },
+    { kind: 'sectorUnlocked', notice: { subName: 'Sub Teste', sectors: ['Setor Teste'] } },
+  ];
+}
+
 export function alertPayload(alert, roleId) {
   const texts = {
     subReady: () => `🚢 ${joinNames(alert.subs)} ${alert.subs.length > 1 ? 'voltaram' : 'voltou'}!`,

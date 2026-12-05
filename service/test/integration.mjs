@@ -566,7 +566,19 @@ try {
   await interaction(inChannel(click('fc:do:alerts-here', '32'), '500'));
   await post({ subs: [{ slot: 3, name: 'Lumi', returnTime: Math.floor(Date.now() / 1000) + 3, age: 0 }] });
   await waitFor(() => calls.slice(backHere).some((c) => c.url === '/api/v10/channels/500/messages' && /Lumi/.test(c.body?.content ?? '')), 'aviso no canal novo');
-  ok('aviso recusado é pulado e o dono recebe uma DM');
+  ok('aviso recusado é pulado e, sem gerência com Discord, o dono do servidor recebe uma DM');
+
+  // Com o dono da FC ligado ao Discord, a DM vai para ele e não para o dono do servidor.
+  const linkOwner = await (await interaction(elsewhere(person('1009', 'fc:linkme')))).json();
+  const ownerCode = linkOwner.data.embeds[0].description.match(/\d{6}/)[0];
+  assert.equal((await (await linkPost('account', { code: ownerCode }, second.token)).json()).discordUser, '1009');
+  const managersAt = calls.length;
+  await interaction(elsewhere(inChannel(click('fc:do:alerts-here', '32'), '403')));
+  await sendAs(second.token, { fcId: '555000', subs: [{ slot: 1, name: 'Bolha', returnTime: Math.floor(Date.now() / 1000) + 3, age: 0 }] });
+  await waitFor(() => calls.slice(managersAt).some((c) => c.body?.recipient_id === '1009'), 'DM para o dono da FC');
+  await sleep(2000);
+  assert.ok(!calls.slice(managersAt).some((c) => c.body?.recipient_id === '4242'), 'o dono do servidor fica de fora');
+  ok('a DM de canal perdido vai para o dono da FC ligado ao Discord');
 
   console.log(`TODOS PASSARAM (${passed})`);
   exitCode = 0;

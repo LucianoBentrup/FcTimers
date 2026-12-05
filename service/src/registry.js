@@ -43,6 +43,7 @@ export class Registry extends DurableObject {
       case '/leave': return json(await this.leave(body.token));
       case '/me': return json(await this.me(body.token));
       case '/members': return json(await this.members(body.token));
+      case '/managers': return json(await this.managers(body.fc));
       case '/manage': return json(await this.manage(body));
       case '/test-request': return json(await this.testRequest(body));
       default: return json({ error: 'not found' }, 404);
@@ -184,6 +185,13 @@ export class Registry extends DurableObject {
     const manager = MANAGERS.includes(caller.role) && caller.status === 'member';
     const pending = manager ? (await this.memberList(caller.fc)).filter((m) => m.status === 'pending').length : 0;
     return { status: caller.status, role: caller.role, fcName: record.gameFcName ?? null, pending };
+  }
+
+  // Dono e admins aceitos da FC (o dono do plugin de cada um) e o nome do servidor, para a DM de canal perdido.
+  async managers(fc) {
+    const record = (await this.ctx.storage.get(`fc:${fc}`)) ?? {};
+    const owners = (await this.memberList(fc)).filter((m) => MANAGERS.includes(m.role) && m.status === 'member').map((m) => m.owner);
+    return { owners, guildName: record.guildName ?? null };
   }
 
   // Lista da aba FC: qualquer membro aceito vê; só dono e admins mexem (manage).

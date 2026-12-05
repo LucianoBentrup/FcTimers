@@ -7,7 +7,7 @@ import {
   MAX_OPEN, newDraft, nextOccurrence, openEvents, pruneDue, signUp, attendees, typePicker,
 } from './events.js';
 import {
-  dayOf, lootSummary, newState, profitSummary, renderPanel, subsSummary, suppliesSummary, alertDeleteAt,
+  dayOf, lootSummary, newState, profitSummary, renderPanel, subsSummary, suppliesSummary, alertDeleteAt, alertPayload, sampleAlerts,
 } from './logic.js';
 import {
   accountScreen, codeScreen, MODAL, menuMessage, screenMessage, sectionEmbed, sharedMessage, UPDATE_MESSAGE,
@@ -79,7 +79,8 @@ export const InteractMethods = {
   async interact(p) {
     const now = nowSeconds();
     // O servidor da FC, para achar o dono quando o bot perde um canal.
-    if (p.guildId && (await this.state()).settings?.guildId !== p.guildId) await this.saveSettings({ guildId: p.guildId });
+    const known = (await this.state()).settings ?? {};
+    if ((p.guildId && known.guildId !== p.guildId) || (p.fc && known.fc !== p.fc)) await this.saveSettings({ guildId: p.guildId ?? known.guildId, fc: p.fc ?? known.fc });
     const state = await this.state();
     const lang = langOf(state);
     const t = (key) => text(lang, key);
@@ -266,7 +267,20 @@ export const InteractMethods = {
         if (p.name === 'test-alert') {
           const transport = transportOf('alerts', state.settings ?? {}, this.env, this.legacy);
           const sent = transport ? await transport.create({ content: `🧪 ${t('testAlertText')}`, allowed_mentions: { parse: [] } }) : { ok: false };
-          return manage(sent.ok ? t('testDone') : t('testFailed'));
+          if (!sent.ok) {
+            console.error(`Discord respondeu ${sent.status} ao aviso de teste (${transport?.via}): ${sent.error}`);
+            return manage(t('testFailed'));
+          }
+          // Depois do primeiro, um aviso de cada tipo, sem marcar ninguém. O menu responde antes.
+          this.ctx.waitUntil((async () => {
+            for (const alert of sampleAlerts(nowSeconds())) {
+              await new Promise((resolve) => { setTimeout(resolve, 700); });
+              const each = await transport.create({ ...alertPayload(alert, null), content: `🧪 ${alertPayload(alert, null).content}`, allowed_mentions: { parse: [] } });
+              if (!each.ok) console.error(`Discord respondeu ${each.status} ao teste ${alert.kind}: ${each.error}`);
+            }
+            console.log('Bateria de avisos de teste enviada');
+          })());
+          return manage(t('testDone'));
         }
         if (p.name === 'test-dm') {
           if (!this.env.DISCORD_BOT_TOKEN) return manage(t('noBot'));
@@ -284,9 +298,11 @@ export const InteractMethods = {
   // ---------- ligação do plugin ----------
 
   async handleLinkOwner(request) {
-    const { owner, characters } = await request.json();
+    const { fc, owner, characters } = await request.json();
     const state = await this.state();
     addOwner(state, owner, characters ?? [], nowSeconds());
+    // O nome da FC no registro, para achar o dono e os admins dela.
+    if (fc) state.settings = { ...(state.settings ?? {}), fc };
     await this.ctx.storage.put('state', state);
     return json({ ok: true });
   },
