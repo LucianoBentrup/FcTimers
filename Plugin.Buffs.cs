@@ -23,7 +23,10 @@ public sealed partial class Plugin
             LookupItem(s.ItemId)?.Name ?? $"Buff {s.Slot + 1}",
             s.Percent >= 100 ? 0 : s.Hours)).ToList());
 
-        var prefix = $"{manager->GetCurrentIndoorHouseId()}:";
+        var house = HouseNumber(manager->GetCurrentIndoorHouseId());
+        if (LootLedger.MoveHouse(Config.Wheels, LootLedger.BrokenHouse, house) > 0)
+            SaveConfig();
+        var prefix = $"{house}:";
         var changed = false;
 
         foreach (var key in Config.Wheels.Keys.Where(k => k.StartsWith(prefix)).ToList())

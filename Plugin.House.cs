@@ -9,6 +9,23 @@ public sealed partial class Plugin
     private static string? HouseKey(HouseId id)
         => id.Id == 0 || id.IsApartment ? null : $"{id.WorldId}:{id.WardIndex}:{id.PlotIndex}";
 
+    // Número da casa nas chaves de subs, airships, viagens e Wheel Stand. Separa as FCs no mesmo PC.
+    private static string HouseNumber(HouseId id) => id.Id.ToString();
+
+    // Chaves de antes da 0.10.10, com o nome do tipo no lugar do número, passam para a casa da oficina da FC.
+    private void MoveBrokenHouseKeys(string house)
+    {
+        var moved = LootLedger.MoveHouse(Config.Subs, LootLedger.BrokenHouse, house)
+            + LootLedger.MoveHouse(Config.Airships, LootLedger.BrokenHouse, house)
+            + LootLedger.MoveHouse(Config.Voyages, LootLedger.BrokenHouse, house)
+            + LootLedger.MoveHouse(Config.SyncedVoyages, LootLedger.BrokenHouse, house);
+        if (moved == 0)
+            return;
+
+        SaveConfig();
+        Diagnostics.Write($"{moved} registros de subs e viagens passaram para a chave da casa {house}");
+    }
+
     private bool LearnFcHouse(HouseId id)
     {
         // Só a primeira oficina ensina a casa. Uma oficina de outra casa é de outra FC e não troca a casa da FC.

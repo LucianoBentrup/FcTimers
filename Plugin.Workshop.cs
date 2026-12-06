@@ -27,6 +27,8 @@ public sealed partial class Plugin
         if (!CheckWorkshopFc(workshop->HouseId))
             return;
 
+        MoveBrokenHouseKeys(HouseNumber(workshop->HouseId));
+
         var pointers = workshop->Submersible.DataPointers;
         var changed = false;
 
@@ -41,7 +43,7 @@ public sealed partial class Plugin
             if (sub == null || sub->RankId == 0)
                 continue;
 
-            var key = $"{workshop->HouseId}:{slot}";
+            var key = $"{HouseNumber(workshop->HouseId)}:{slot}";
             var name = sub->NameString;
             long returnTime = sub->ReturnTime;
 
@@ -130,7 +132,7 @@ public sealed partial class Plugin
                 if (ship->RankId == 0)
                     continue;
 
-                var key = LootLedger.AirshipKey($"{workshop->HouseId}", slot);
+                var key = LootLedger.AirshipKey(HouseNumber(workshop->HouseId), slot);
                 var name = ship->NameString;
                 long returnTime = ship->ReturnTime;
                 changed |= CaptureAirshipLoot(slot, key, ship, name, now);
@@ -281,7 +283,7 @@ public sealed partial class Plugin
             return false;
         }
 
-        var key = $"{workshop->HouseId}:{slot}";
+        var key = $"{HouseNumber(workshop->HouseId)}:{slot}";
         Config.Subs.TryGetValue(key, out var record);
         // A lista já foi lida neste frame: se o sub saiu de novo, a volta da viagem do relatório é a anterior.
         var known = new[] { (long)selected->ReturnTime, record?.ReturnTime ?? 0, record?.PreviousReturnTime ?? 0 }

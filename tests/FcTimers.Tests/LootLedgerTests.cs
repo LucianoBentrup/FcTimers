@@ -80,6 +80,28 @@ public class LootLedgerTests
     }
 
     [Fact]
+    public void MoveHouseRenamesBrokenKeysAndKeepsNewOnes()
+    {
+        var broken = LootLedger.BrokenHouse;
+        var map = new Dictionary<string, int>
+        {
+            [$"{broken}:0:100"] = 1,
+            [$"{broken}:air:1:200"] = 2,
+            [$"{broken}:2:300"] = 3,
+            ["555:2:300"] = 30,
+            ["777:3:400"] = 4,
+        };
+
+        Assert.Equal(3, LootLedger.MoveHouse(map, broken, "555"));
+        Assert.Equal(1, map["555:0:100"]);
+        Assert.Equal(2, map["555:air:1:200"]);
+        Assert.Equal(30, map["555:2:300"]);
+        Assert.Equal(4, map["777:3:400"]);
+        Assert.DoesNotContain(map.Keys, k => k.StartsWith(broken));
+        Assert.Equal(0, LootLedger.MoveHouse(map, broken, "555"));
+    }
+
+    [Fact]
     public void LootReturnTimeUsesDepartureWhenKnownReturnIsStale()
     {
         const long day = 86400;

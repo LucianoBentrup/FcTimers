@@ -50,6 +50,25 @@ public static class LootLedger
 
     public static string AirshipKey(string house, int slot) => $"{house}:{AirshipTag}:{slot}";
 
+    // Até a 0.10.9 a casa entrava na chave pelo nome do tipo, não pelo número: todas as casas tinham a mesma chave.
+    public const string BrokenHouse = "FFXIVClientStructs.FFXIV.Client.Game.HouseId";
+
+    // Passa as chaves "<de>:..." para "<para>:...". Se a chave nova já existe, ela vale e a antiga sai.
+    public static int MoveHouse<T>(IDictionary<string, T> map, string from, string to)
+    {
+        var moved = 0;
+        foreach (var key in map.Keys.Where(k => k.StartsWith(from + ":", StringComparison.Ordinal)).ToList())
+        {
+            var target = to + key[from.Length..];
+            if (!map.ContainsKey(target))
+                map[target] = map[key];
+            map.Remove(key);
+            moved++;
+        }
+
+        return moved;
+    }
+
     public static bool IsAirship(string voyageKey) => voyageKey.Split(':') is { Length: >= 4 } parts && parts[^3] == AirshipTag;
 
     public static bool IsRealSlot(string slot) => int.TryParse(slot, out var value) && value < MaxSubmarines;
