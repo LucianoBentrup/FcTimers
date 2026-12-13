@@ -235,6 +235,15 @@ public static class L
     public static string UnknownWorld => T("entre no personagem para ver o mundo", "log in to see the world");
     public static string OtherFc => T("outra FC", "other FC");
     public static string OtherFcNow => T("Personagem de outra FC: nada é lido nem enviado.", "Character in another FC: nothing is read or sent.");
+    public static string AltNow(string fc) => T($"Alt da FC {fc}: os dados ficam na FC dele, fora do painel.", $"Alt in the FC {fc}: its data stays in that FC, off the panel.");
+    public static string AltFc(string fc) => T($"FC {fc}", $"FC {fc}");
+    public static string TabMyFcs => T("Minhas FCs", "My FCs");
+    public static string PanelFc => T("painel", "panel");
+    public static string LoginOrder => T("Ordem de login", "Login order");
+    public static string ColFc => "FC";
+    public static string ColCharacters => T("Personagens", "Characters");
+    public static string ColNext => T("Próxima volta", "Next return");
+    public static string ReadyOf(int ready, int total) => T($"{ready} de {total} prontos", $"{ready} of {total} ready");
     public static string SyncEnabled => T("Sincronizar com a FC", "Sync with the FC");
     public static string ServiceUrl => T("Endereço do serviço", "Service address");
     public static string ServiceKey => T("Chave da FC", "FC key");

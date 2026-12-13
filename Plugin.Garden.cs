@@ -18,10 +18,10 @@ public sealed partial class Plugin
     public void WaterAll(string source)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        if (Config.Plots.Count == 0)
-            Config.Plots[GeneralPlot] = new PlotRecord { Name = GeneralPlotName };
+        if (Data.Plots.Count == 0)
+            Data.Plots[GeneralPlot] = new PlotRecord { Name = GeneralPlotName };
 
-        foreach (var plot in Config.Plots.Values)
+        foreach (var plot in Data.Plots.Values)
         {
             plot.WateredAt = now;
             Beds.Tend(plot, 0, now);
@@ -142,9 +142,9 @@ public sealed partial class Plugin
             var label = baseName.Trim().Length > 0 ? baseName.Trim() : "Canteiro";
             // O nome do menu ("Canteiro 2") corrige os nomes automáticos; um nome dado na janela fica.
             var fromMenu = PlotNames.AutoName.IsMatch(label);
-            name = Config.Plots.TryGetValue(key, out var known) && (known.NamedAt > 0 || (!PlotNames.IsUnnamed(known.Name) && !(fromMenu && PlotNames.AutoName.IsMatch(known.Name))))
+            name = Data.Plots.TryGetValue(key, out var known) && (known.NamedAt > 0 || (!PlotNames.IsUnnamed(known.Name) && !(fromMenu && PlotNames.AutoName.IsMatch(known.Name))))
                 ? known.Name
-                : fromMenu ? label : $"{label} {Config.Plots.Values.Count(p => p.Name.StartsWith(label, StringComparison.Ordinal)) + 1}";
+                : fromMenu ? label : $"{label} {Data.Plots.Values.Count(p => p.Name.StartsWith(label, StringComparison.Ordinal)) + 1}";
         }
         else
         {
@@ -152,10 +152,10 @@ public sealed partial class Plugin
             name = GeneralPlotName;
         }
 
-        if (!Config.Plots.TryGetValue(key, out var plot))
+        if (!Data.Plots.TryGetValue(key, out var plot))
         {
             plot = new PlotRecord { Name = name };
-            Config.Plots[key] = plot;
+            Data.Plots[key] = plot;
         }
 
         plot.Name = name;
@@ -214,7 +214,7 @@ public sealed partial class Plugin
                 LinkGardenObject(key, indoor, lastBed, PlotNames.MenuState(texts));
 
             // Só de abrir o menu, um canteiro já conhecido com nome automático ganha o nome certo.
-            if (patch != null && Config.Plots.TryGetValue(key, out var known) && known.Name != label && known.NamedAt == 0
+            if (patch != null && Data.Plots.TryGetValue(key, out var known) && known.Name != label && known.NamedAt == 0
                 && (PlotNames.IsUnnamed(known.Name) || PlotNames.AutoName.IsMatch(known.Name)))
             {
                 Diagnostics.Write($"Plot renomeado: {PlotNames.Clean(known.Name)} -> {label} (chave {key})");
@@ -232,7 +232,7 @@ public sealed partial class Plugin
         if (id == PotTendedMessage)
         {
             Diagnostics.Write($"Mensagem do vaso {id}: {message.GameData.ValueNullable?.Text.ToString()}");
-            if (characterEnabled && !currentOtherFc)
+            if (characterEnabled && !Blocked)
                 TendBeds(WaterTargetedPlot($"mensagem do jogo {id}"), 0);
             return;
         }
@@ -242,7 +242,7 @@ public sealed partial class Plugin
             return;
 
         Diagnostics.Write($"Mensagem da horta {id}: {message.GameData.ValueNullable?.Text.ToString()}");
-        if (!characterEnabled || currentOtherFc)
+        if (!characterEnabled || Blocked)
             return;
 
         if (id == CropTendedMessage)

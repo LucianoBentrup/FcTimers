@@ -482,6 +482,24 @@ try {
   assert.equal((await fetch(`${service}/state`, { headers: auth })).status, 200, 'a chave antiga ainda vale');
   ok('o token do dono substitui a chave, e envio de alt fica de fora');
 
+  // FC do alt (?fcId=): fica numa FC privada do dono, que não aparece na FC ligada nem sai no Discord.
+  const altUrl = (path, id = '77') => `${service}/${path}?fcId=${id}`;
+  const bearer = (token) => ({ Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' });
+  const altCallsFrom = calls.length;
+  const altSub = { ...sub, slot: 0, name: 'SubDoAlt', returnTime: Math.floor(Date.now() / 1000) - 60 };
+  assert.equal((await fetch(altUrl('update'), { method: 'POST', headers: bearer(confirmed.token), body: JSON.stringify({ fcId: '77', subs: [altSub] }) })).status, 200);
+  const altState = await (await fetch(altUrl('state'), { headers: bearer(confirmed.token) })).json();
+  assert.equal(altState.subs[0].name, 'SubDoAlt');
+  const mainState = await (await fetch(`${service}/state`, { headers: bearer(confirmed.token) })).json();
+  assert.ok(!JSON.stringify(mainState).includes('SubDoAlt'), 'a FC ligada não vê o alt');
+  assert.equal((await fetch(altUrl('update'), { method: 'POST', headers: bearer(confirmed.token), body: JSON.stringify({ fcId: '88', subs: [altSub] }) })).status, 202, 'corpo de outra FC não entra');
+  assert.equal((await fetch(altUrl('state'), { headers: auth })).status, 403, 'a chave antiga não separa alts');
+  assert.equal((await fetch(altUrl('state', 'x1'), { headers: bearer(confirmed.token) })).status, 400);
+  assert.equal((await fetch(altUrl('repost'), { method: 'POST', headers: bearer(confirmed.token) })).status, 404);
+  await sleep(3000);
+  assert.ok(!calls.slice(altCallsFrom).some((c) => JSON.stringify(c).includes('SubDoAlt')), 'nada do alt vai ao Discord');
+  ok('FC de alt fica separada, só do dono e sem Discord');
+
   // Pedido: quem liga depois do dono fica esperando, e o dono aceita, promove e expulsa pelo plugin.
   assert.equal(confirmed.status, 'member');
   assert.equal(confirmed.role, 'owner');

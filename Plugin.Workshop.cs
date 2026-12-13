@@ -30,7 +30,8 @@ public sealed partial class Plugin
         if (!CheckWorkshopFc(workshop->HouseId))
             return;
 
-        MoveBrokenHouseKeys(HouseNumber(workshop->HouseId));
+        if (altData == null)
+            MoveBrokenHouseKeys(HouseNumber(workshop->HouseId));
 
         var pointers = workshop->Submersible.DataPointers;
         var changed = false;
@@ -52,12 +53,12 @@ public sealed partial class Plugin
 
             if (LootChanged(slot, SubmarineLoot.Fingerprint(sub)))
                 changed |= CaptureLoot(slot, key, sub, name, now);
-            localReadings.Subs[slot] = now;
+            Readings.Subs[slot] = now;
 
-            if (!Config.Subs.TryGetValue(key, out var record))
+            if (!Data.Subs.TryGetValue(key, out var record))
             {
                 record = new SubRecord { Name = name, ReturnTime = returnTime, ReturnSeenAt = now };
-                Config.Subs[key] = record;
+                Data.Subs[key] = record;
                 Diagnostics.Detail($"{name}: visto pela primeira vez, volta {DiagnosticLog.Time(returnTime)}");
                 changed = true;
             }
@@ -100,7 +101,7 @@ public sealed partial class Plugin
                 lastVoyages?.AddRange(WorkshopScan.DescribeLastVoyage(sub, DataManager));
             }
 
-            Sync.ReportSub(slot, name, returnTime, record.Details);
+            CurrentSync.ReportSub(slot, name, returnTime, record.Details);
         }
 
         changed |= CaptureSelectedLoot(workshop, now);
@@ -141,17 +142,17 @@ public sealed partial class Plugin
                 long returnTime = ship->ReturnTime;
                 if (LootChanged(AirshipPrint + slot, SubmarineLoot.Fingerprint(ship)))
                     changed |= CaptureAirshipLoot(slot, key, ship, name, now);
-                localReadings.Airships[slot] = now;
+                Readings.Airships[slot] = now;
 
                 var details = new SubDetails
                 {
                     Rank = ship->RankId,
                     ExpPercent = ship->NextLevelExp == 0 ? 0 : (int)(100L * ship->CurrentExp / ship->NextLevelExp),
                 };
-                if (!Config.Airships.TryGetValue(key, out var record))
+                if (!Data.Airships.TryGetValue(key, out var record))
                 {
                     record = new SubRecord { Name = name, ReturnTime = returnTime, Details = details };
-                    Config.Airships[key] = record;
+                    Data.Airships[key] = record;
                     Diagnostics.Write($"Airship {name}: vista pela primeira vez, volta {DiagnosticLog.Time(returnTime)}");
                     changed = true;
                 }
@@ -169,7 +170,7 @@ public sealed partial class Plugin
                     changed = true;
                 }
 
-                Sync.ReportAirship(slot, name, returnTime, details.Rank, details.ExpPercent);
+                CurrentSync.ReportAirship(slot, name, returnTime, details.Rank, details.ExpPercent);
             }
         }
 
@@ -184,23 +185,23 @@ public sealed partial class Plugin
 
         // As airships usam as posições 100 a 103 do registro de loot visto, para não misturar com os subs.
         var seenKey = AirshipLootSeen + slot;
-        var firstSight = !Config.LootSeen.TryGetValue(seenKey, out var last);
+        var firstSight = !Data.LootSeen.TryGetValue(seenKey, out var last);
         if (!firstSight && last == signature)
             return false;
 
-        Config.LootSeen[seenKey] = signature;
-        if (firstSight && Config.Voyages.Any(v => LootLedger.IsAirship(v.Key) && LootLedger.SlotOf(v.Key) == slot
+        Data.LootSeen[seenKey] = signature;
+        if (firstSight && Data.Voyages.Any(v => LootLedger.IsAirship(v.Key) && LootLedger.SlotOf(v.Key) == slot
             && SubmarineLoot.Signature(v.Value.Items) == signature))
             return true;
 
-        Config.Airships.TryGetValue(key, out var record);
+        Data.Airships.TryGetValue(key, out var record);
         var returnTime = new[] { (long)ship->ReturnTime, record?.ReturnTime ?? 0, record?.PreviousReturnTime ?? 0 }
             .FirstOrDefault(t => t != 0 && t <= now);
         if (returnTime == 0)
             return true;
 
         var voyage = SubmarineLoot.Read(ship, name, returnTime, LookupItem);
-        if (voyage != null && LootLedger.Upsert(Config.Voyages, LootLedger.VoyageKey(key, returnTime), voyage))
+        if (voyage != null && LootLedger.Upsert(Data.Voyages, LootLedger.VoyageKey(key, returnTime), voyage))
         {
             Diagnostics.Write($"Airship {name}: viagem de {DiagnosticLog.Time(returnTime)} salva, {voyage.Items.Count} itens, {LootLedger.Total([voyage]):N0} gil");
             QueueLogUpload();
@@ -216,18 +217,18 @@ public sealed partial class Plugin
         if (signature.Length == 0)
             return false;
 
-        var firstSight = !Config.LootSeen.TryGetValue(slot, out var last);
+        var firstSight = !Data.LootSeen.TryGetValue(slot, out var last);
         if (!firstSight && last == signature)
             return false;
 
-        Config.LootSeen[slot] = signature;
+        Data.LootSeen[slot] = signature;
 
         // Na primeira leitura depois de atualizar, o loot na memória pode ser de uma viagem já salva.
-        if (firstSight && Config.Voyages.Any(v => LootLedger.SlotOf(v.Key) == slot && SubmarineLoot.Signature(v.Value.Items) == signature))
+        if (firstSight && Data.Voyages.Any(v => LootLedger.SlotOf(v.Key) == slot && SubmarineLoot.Signature(v.Value.Items) == signature))
             return true;
 
         // O loot é da última viagem que já voltou. Se o sub já saiu de novo, é a volta anterior.
-        Config.Subs.TryGetValue(key, out var record);
+        Data.Subs.TryGetValue(key, out var record);
         var known = new[] { (long)sub->ReturnTime, record?.ReturnTime ?? 0, record?.PreviousReturnTime ?? 0 }
             .FirstOrDefault(t => t != 0 && t <= now);
         var returnTime = LootReturnTime(name, known, SeenAt(record, sub->ReturnTime, now), sub->ReturnTime);
@@ -239,7 +240,7 @@ public sealed partial class Plugin
         }
 
         var voyage = SubmarineLoot.Read(sub, name, returnTime, LookupItem, SectorName);
-        if (voyage != null && LootLedger.Upsert(Config.Voyages, LootLedger.VoyageKey(key, returnTime), voyage))
+        if (voyage != null && LootLedger.Upsert(Data.Voyages, LootLedger.VoyageKey(key, returnTime), voyage))
         {
             Diagnostics.Write($"{name}: viagem de {DiagnosticLog.Time(returnTime)} salva, {voyage.Items.Count} itens, {LootLedger.Total([voyage]):N0} gil");
             QueueLogUpload();
@@ -282,14 +283,14 @@ public sealed partial class Plugin
         }
 
         // O mesmo loot já salvo (pela leitura normal ou por um relatório aberto antes) não entra de novo.
-        if (Config.Voyages.Any(v => !LootLedger.IsAirship(v.Key) && LootLedger.SlotOf(v.Key) == slot && SubmarineLoot.Signature(v.Value.Items) == signature))
+        if (Data.Voyages.Any(v => !LootLedger.IsAirship(v.Key) && LootLedger.SlotOf(v.Key) == slot && SubmarineLoot.Signature(v.Value.Items) == signature))
         {
             Diagnostics.Detail($"Relatório de {name}: loot já salvo");
             return false;
         }
 
         var key = SubKey(workshop->HouseId, slot);
-        Config.Subs.TryGetValue(key, out var record);
+        Data.Subs.TryGetValue(key, out var record);
         // A lista já foi lida neste frame: se o sub saiu de novo, a volta da viagem do relatório é a anterior.
         var known = new[] { (long)selected->ReturnTime, record?.ReturnTime ?? 0, record?.PreviousReturnTime ?? 0 }
             .FirstOrDefault(t => t != 0 && t <= now);
@@ -302,7 +303,7 @@ public sealed partial class Plugin
         }
 
         var voyage = SubmarineLoot.Read(selected, name, returnTime, LookupItem, SectorName);
-        if (voyage == null || !LootLedger.Upsert(Config.Voyages, LootLedger.VoyageKey(key, returnTime), voyage))
+        if (voyage == null || !LootLedger.Upsert(Data.Voyages, LootLedger.VoyageKey(key, returnTime), voyage))
             return false;
 
         Diagnostics.Write($"{name}: viagem de {DiagnosticLog.Time(returnTime)} salva pelo relatório da última viagem, {voyage.Items.Count} itens, {LootLedger.Total([voyage]):N0} gil");
@@ -313,7 +314,7 @@ public sealed partial class Plugin
     // Uma vez só: o loot salvo antes da 0.10.4 com uma volta antiga vai para a hora da saída atual do sub.
     private unsafe bool FixLootDates(WorkshopTerritory* workshop, long now)
     {
-        if (Config.LootDatesMoved.Count >= LootLedger.MaxSubmarines)
+        if (Data.LootDatesMoved.Count >= LootLedger.MaxSubmarines)
             return false;
 
         var pointers = workshop->Submersible.DataPointers;
@@ -321,17 +322,17 @@ public sealed partial class Plugin
         for (var slot = 0; slot < LootLedger.MaxSubmarines; slot++)
         {
             var sub = pointers[slot].Value;
-            if (Config.LootDatesMoved.Contains(slot) || sub == null || sub->RankId == 0)
+            if (Data.LootDatesMoved.Contains(slot) || sub == null || sub->RankId == 0)
                 continue;
 
             var signature = SubmarineLoot.Signature(sub);
             if (signature.Length == 0)
                 continue;
 
-            Config.LootDatesMoved.Add(slot);
+            Data.LootDatesMoved.Add(slot);
             changed = true;
 
-            var match = Config.Voyages
+            var match = Data.Voyages
                 .Where(v => !LootLedger.IsAirship(v.Key) && LootLedger.SlotOf(v.Key) == slot && SubmarineLoot.Signature(v.Value.Items) == signature)
                 .OrderByDescending(v => v.Value.ReturnTime)
                 .FirstOrDefault();
@@ -339,17 +340,17 @@ public sealed partial class Plugin
                 continue;
 
             var voyage = match.Value;
-            Config.Subs.TryGetValue(match.Key[..match.Key.LastIndexOf(':')], out var record);
+            Data.Subs.TryGetValue(match.Key[..match.Key.LastIndexOf(':')], out var record);
             var fixedTime = LootLedger.LootReturnTime(voyage.ReturnTime, SeenAt(record, sub->ReturnTime, now), sub->ReturnTime);
             if (fixedTime == voyage.ReturnTime)
                 continue;
 
             var subKey = match.Key[..match.Key.LastIndexOf(':')];
-            Config.Voyages.Remove(match.Key);
-            Config.SyncedVoyages.Remove(match.Key);
+            Data.Voyages.Remove(match.Key);
+            Data.SyncedVoyages.Remove(match.Key);
             voyage.MovedFrom = voyage.ReturnTime;
             voyage.ReturnTime = fixedTime;
-            Config.Voyages[LootLedger.VoyageKey(subKey, fixedTime)] = voyage;
+            Data.Voyages[LootLedger.VoyageKey(subKey, fixedTime)] = voyage;
             Diagnostics.Write($"{voyage.SubName}: viagem de {DiagnosticLog.Time(voyage.MovedFrom)} passou para {DiagnosticLog.Time(fixedTime)}, a hora da saída");
             QueueLogUpload();
         }
@@ -402,7 +403,7 @@ public sealed partial class Plugin
     {
         if (current > now && previous != 0 && previous <= now)
         {
-            if (Config.Voyages.ContainsKey(LootLedger.VoyageKey(key, previous)))
+            if (Data.Voyages.ContainsKey(LootLedger.VoyageKey(key, previous)))
                 Diagnostics.Write($"{name}: saiu de novo, volta {DiagnosticLog.Time(current)}");
             else
                 Diagnostics.Write($"{name}: saiu de novo, volta {DiagnosticLog.Time(current)}. O loot da viagem de {DiagnosticLog.Time(previous)} ainda não foi lido.");
@@ -440,7 +441,7 @@ public sealed partial class Plugin
 
     private void ReadSupplies(long now)
     {
-        var record = Config.Supplies;
+        var record = Data.Supplies;
         var changed = false;
         var emptyPages = new List<int>();
         var chest = Supplies.ReadChest(emptyPages);

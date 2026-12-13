@@ -12,6 +12,16 @@ Portuguese). Rules for every entry:
 - Same terms as the plugin: submarine, airship, field, watering, supplies, repair materials, FC house.
 - A big update gets `<!-- big -->` after its version, and its entries show as cards.
 
+## [0.11.0] <!-- big -->
+
+### Added
+- **My FCs:** every alt FC on this PC, with its own subs and supplies.
+- **Login order:** which alt to log next, by who's waiting longest.
+- **Alts:** alt FCs sync to a private space, never the FC's Discord.
+
+### Changed
+- **Performance:** lighter workshop reading and fewer config writes.
+
 ## [0.10.10] - 2026-12-13
 
 ### Changed

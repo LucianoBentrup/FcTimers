@@ -8,6 +8,16 @@ e é o que a janela de novidades mostra quando o plugin está em português. Reg
 - Os mesmos termos do plugin: submarino, airship, campo, rega, estoque, materiais de reparo, casa da FC.
 - Update grande ganha `<!-- big -->` depois da versão, e os itens dele viram cards.
 
+## [0.11.0] <!-- big -->
+
+### Added
+- **Minhas FCs:** cada FC de alt deste PC, com subs e estoque próprios.
+- **Ordem de login:** qual alt logar agora, pelo que espera há mais tempo.
+- **Alts:** FCs dos alts sincronizam num espaço privado, nunca no Discord.
+
+### Changed
+- **Desempenho:** leitura da oficina mais leve e menos gravações da config.
+
 ## [0.10.10] - 2026-12-13
 
 ### Changed

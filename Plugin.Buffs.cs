@@ -18,26 +18,26 @@ public sealed partial class Plugin
 
         // Wheel Stand de outra casa (a casa pessoal, por exemplo) não vale pelo da FC.
         var houseId = manager->GetCurrentIndoorHouseId();
-        if (Config.FcHouse.Length > 0 && HouseKey(houseId) != Config.FcHouse)
+        if (Data.FcHouse.Length > 0 && HouseKey(houseId) != Data.FcHouse)
             return;
 
-        localReadings.Wheels = now;
-        Sync.ReportBuffs(slots.Select(s => new BuffReading(
+        Readings.Wheels = now;
+        CurrentSync.ReportBuffs(slots.Select(s => new BuffReading(
             s.Slot,
             s.ItemId,
             LookupItem(s.ItemId)?.Name ?? $"Buff {s.Slot + 1}",
             s.Percent >= 100 ? 0 : s.Hours)).ToList());
 
         var house = HouseNumber(houseId);
-        if (LootLedger.MoveHouse(Config.Wheels, LootLedger.BrokenHouse, house) > 0)
+        if (LootLedger.MoveHouse(Data.Wheels, LootLedger.BrokenHouse, house) > 0)
             SaveConfig();
         var prefix = $"{house}:";
         var changed = false;
 
-        foreach (var key in Config.Wheels.Keys.Where(k => k.StartsWith(prefix)).ToList())
+        foreach (var key in Data.Wheels.Keys.Where(k => k.StartsWith(prefix)).ToList())
         {
             if (slots.All(s => $"{prefix}{s.Slot}" != key))
-                changed |= Config.Wheels.Remove(key);
+                changed |= Data.Wheels.Remove(key);
         }
 
         foreach (var slot in slots)
@@ -46,10 +46,10 @@ public sealed partial class Plugin
             var hours = slot.Percent >= 100 ? 0 : slot.Hours;
 
             // A janela só informa horas inteiras, então o horário só muda quando esse número muda.
-            if (Config.Wheels.TryGetValue(key, out var record) && record.ItemId == slot.ItemId && record.Hours == hours)
+            if (Data.Wheels.TryGetValue(key, out var record) && record.ItemId == slot.ItemId && record.Hours == hours)
                 continue;
 
-            Config.Wheels[key] = new WheelRecord
+            Data.Wheels[key] = new WheelRecord
             {
                 ItemId = slot.ItemId,
                 Name = LookupItem(slot.ItemId)?.Name ?? $"Buff {slot.Slot + 1}",
@@ -98,22 +98,22 @@ public sealed partial class Plugin
             return;
 
         var matched = ActiveBuffMatcher.Match(active, companyActions, ReadCompanySlots());
-        var readings = ActiveBuffMatcher.WithKnownTimes(matched, Config.ActiveFcBuffs, now);
+        var readings = ActiveBuffMatcher.WithKnownTimes(matched, Data.ActiveFcBuffs, now);
 
         // Logo depois de logar, um status que aparece é um buff antigo carregando, não um buff novo.
         if (secondsSinceLogin >= ActiveBuffSettleSeconds)
             readings = ActiveBuffMatcher.WithEstimates(readings, active, seenBuffs, ActiveBuffStableSeconds);
         seenBuffs = active.Select(a => a.BaseName).ToHashSet();
 
-        localReadings.ActiveBuffs = now;
-        Sync.ReportActiveBuffs(readings);
+        Readings.ActiveBuffs = now;
+        CurrentSync.ReportActiveBuffs(readings);
 
-        var updated = ActiveBuffMatcher.Update(Config.ActiveFcBuffs, readings, now);
+        var updated = ActiveBuffMatcher.Update(Data.ActiveFcBuffs, readings, now);
         if (updated == null)
             return;
 
         Diagnostics.Detail($"Buffs ativos da FC: {string.Join(" | ", readings)}");
-        Config.ActiveFcBuffs = updated;
+        Data.ActiveFcBuffs = updated;
         SaveConfig();
     }
 

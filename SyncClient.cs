@@ -14,7 +14,8 @@ public readonly record struct BuffReading(int Slot, uint ItemId, string Name, in
 // Envia ao serviço só o que acabou de ser lido do jogo. Roda sempre na thread do jogo,
 // e só a requisição HTTP fica em segundo plano.
 // isMarketable diz se o item pode ir para o market; marketWorld é o mundo ou data center dos preços.
-public sealed class SyncClient(Configuration config, Action save, Action<string> log, Func<uint, bool> isMarketable, Func<string> marketWorld) : IDisposable
+// Uma por FC: a do painel (altFcId 0) e uma para cada FC de alt, que o serviço guarda separada e sem Discord.
+public sealed class SyncClient(Configuration config, FcData data, Action save, Action<string> log, Func<uint, bool> isMarketable, Func<string> marketWorld, ulong altFcId = 0) : IDisposable
 {
     private const int MaxVoyagesPerRequest = 50;
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(30);
@@ -86,7 +87,14 @@ public sealed class SyncClient(Configuration config, Action save, Action<string>
     // Com a janela aberta, busca com mais frequência.
     public bool WindowOpen { get; set; }
 
-    private bool Enabled => config.SyncEnabled && !string.IsNullOrWhiteSpace(config.ServiceUrl) && !string.IsNullOrWhiteSpace(config.ServiceKey);
+    // FC de alt só sincroniza com o token da ligação por código: a chave antiga da FC não separa os alts.
+    private bool Enabled => config.SyncEnabled && !string.IsNullOrWhiteSpace(config.ServiceUrl) && !string.IsNullOrWhiteSpace(config.ServiceKey)
+        && (altFcId == 0 || FcLink.IsToken(config.ServiceKey.Trim()));
+
+    public ulong AltFcId => altFcId;
+
+    // As rotas de uma FC de alt levam o ID dela; as da FC do painel ficam como sempre.
+    private string Route(string url, string path) => altFcId == 0 ? $"{url}/{path}" : $"{url}/{path}?fcId={altFcId}";
 
     public void Dispose() => http.Dispose();
 
@@ -227,7 +235,7 @@ public sealed class SyncClient(Configuration config, Action save, Action<string>
     {
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, $"{url}/log");
+            using var request = new HttpRequestMessage(HttpMethod.Post, Route(url, "log"));
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
             request.Content = new StringContent(body, Encoding.UTF8, "application/json");
 
@@ -276,9 +284,9 @@ public sealed class SyncClient(Configuration config, Action save, Action<string>
         sendingVoyages = [];
         if (DateTime.UtcNow >= nextVoyageScan)
         {
-            sendingVoyages = config.Voyages
+            sendingVoyages = data.Voyages
                 .Select(v => new KeyValuePair<string, string>(v.Key, Signature(v.Value)))
-                .Where(v => config.SyncedVoyages.GetValueOrDefault(v.Key) != v.Value)
+                .Where(v => data.SyncedVoyages.GetValueOrDefault(v.Key) != v.Value)
                 .Take(MaxVoyagesPerRequest)
                 .ToList();
             nextVoyageScan = sendingVoyages.Count == MaxVoyagesPerRequest ? DateTime.MinValue : DateTime.UtcNow + VoyageScanDelay;
@@ -346,7 +354,7 @@ public sealed class SyncClient(Configuration config, Action save, Action<string>
             plots = sendingPlots.Select(p => new { key = p.Key, name = p.Name, nextWaterAt = p.NextWaterAt, dieAt = p.DieAt, indoor = p.Indoor, readyAt = p.ReadyAt, ready = p.Ready, age = Age(p.ReadAt, now) }),
             voyages = sendingVoyages.Select(v =>
             {
-                var voyage = config.Voyages[v.Key];
+                var voyage = data.Voyages[v.Key];
                 return new
                 {
                     slot = LootLedger.SlotOf(v.Key),
@@ -368,7 +376,7 @@ public sealed class SyncClient(Configuration config, Action save, Action<string>
     {
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, $"{url}/update");
+            using var request = new HttpRequestMessage(HttpMethod.Post, Route(url, "update"));
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
             request.Content = new StringContent(body, Encoding.UTF8, "application/json");
 
@@ -425,7 +433,7 @@ public sealed class SyncClient(Configuration config, Action save, Action<string>
     {
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, $"{url}/state");
+            using var request = new HttpRequestMessage(HttpMethod.Get, Route(url, "state"));
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
             using var response = await http.SendAsync(request).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
@@ -488,7 +496,7 @@ public sealed class SyncClient(Configuration config, Action save, Action<string>
             log($"Serviço: {sendingVoyages.Count} viagem(ns) enviada(s)");
 
         foreach (var voyage in sendingVoyages)
-            config.SyncedVoyages[voyage.Key] = voyage.Value;
+            data.SyncedVoyages[voyage.Key] = voyage.Value;
 
         if (sendingVoyages.Count > 0)
             save();

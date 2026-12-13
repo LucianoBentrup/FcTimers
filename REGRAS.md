@@ -111,10 +111,18 @@
 - Cada personagem entra na lista do plugin na primeira vez que loga, desmarcado.
 - Só um personagem marcado lê dados do jogo e os envia ao serviço.
 - O plugin ignora leituras em duty ou trocando de área, e só aceita uma lista que ficou igual por 5 segundos.
-- **Personagem de outra FC** (um alt de sub, por exemplo) não lê nem envia nada, para os subs, o loot, o estoque, a plantação e os buffs dele não irem para o painel da FC no lugar dos de verdade. Ele é reconhecido de 2 jeitos:
+- **Personagem de outra FC** (um alt de sub, por exemplo) nunca lê nem envia nada para a FC do painel, para os subs, o loot, o estoque, a plantação e os buffs dele não irem para o painel no lugar dos de verdade. Ele é reconhecido de 2 jeitos:
   - ao entrar numa oficina que não é a da casa da FC;
   - ao logar com uma tag de FC diferente da tag da FC do painel (aprendida com um personagem dentro da oficina da FC).
-- Na lista de personagens das configurações, ele aparece com "outra FC", e a Visão geral avisa quando ele está logado. Entrar na oficina da FC libera o personagem de novo. Ver várias FCs ao mesmo tempo fica para a versão com várias FCs.
+- Na lista de personagens das configurações, ele aparece com "outra FC", e a Visão geral avisa quando ele está logado. Entrar na oficina da FC libera o personagem de novo.
+
+## Alts (Minhas FCs)
+- Personagem marcado de outra FC, com o ID da FC lido, vira alt: tudo que ele lê (subs, airships, loot, estoque, casa, Wheel Stand, buffs e plantação) fica na FC dele, separada da FC do painel. Sem o ID da FC, nada é lido.
+- A casa da FC do alt é aprendida pela primeira oficina que ele vê. Oficina de uma terceira FC não é lida.
+- Cada FC de alt sincroniza com o serviço pelo mesmo token da ligação por código, com o ID da FC na rota. O serviço guarda numa FC privada do dono, que não tem canal, painel nem aviso no Discord, e não aparece na FC ligada. Com a chave antiga da FC, o alt não sincroniza.
+- Os avisos no jogo saem para cada FC, com a tag da FC na frente. A barra do jogo conta os subs de todas.
+- A aba Minhas FCs aparece quando há alt: a ordem de login (FC com sub esperando há mais tempo primeiro, depois a próxima volta), os personagens de cada FC, os subs, o estoque, a última visita na casa e o loot do dia.
+- O log enviado por um alt vai para a FC privada dele, não para a FC do painel.
 - Um buff com tempo sai sozinho do painel quando acaba. Um buff ativado com todos offline só aparece na próxima leitura.
 
 ## Sincronia entre membros

@@ -157,8 +157,64 @@ public class PlotRecord
     public long DieAt => WateredAt + DieAfterSeconds;
 }
 
+// Dados de uma FC. A Configuration é a FC do painel (o formato do arquivo não muda); as FCs dos alts
+// ficam em Configuration.Alts, uma por ID de FC do jogo.
 [Serializable]
-public class Configuration : IPluginConfiguration
+public class FcData
+{
+    // Nome da FC no jogo, para a lista Minhas FCs. Vazio na FC do painel até ser lido.
+    public string FcName { get; set; } = string.Empty;
+
+    public List<ActiveBuffRecord> ActiveFcBuffs { get; set; } = [];
+
+    // Viagens já entregues ao serviço. Chave: a mesma de Voyages.
+    public Dictionary<string, string> SyncedVoyages { get; set; } = [];
+
+    // Chave: "<id da casa>:<slot>:<hora de retorno>"
+    public Dictionary<string, VoyageRecord> Voyages { get; set; } = [];
+
+    // Chave: "<id da casa>:<slot>"
+    public Dictionary<string, SubRecord> Subs { get; set; } = [];
+
+    // Chave: "<id da casa>:<slot>"
+    public Dictionary<string, WheelRecord> Wheels { get; set; } = [];
+
+    // Airships da FC. Chave: "<id da casa>:<slot>". O loot delas fica em Voyages, com a chave "<id da casa>:air:<slot>:<hora>".
+    public Dictionary<string, SubRecord> Airships { get; set; } = [];
+
+    // Casa da FC ("<mundo>:<ward>:<plot>"): aprendida pela primeira oficina vista, que fica dentro dela. E a última entrada vista neste PC.
+    // Depois disso, só o botão "Esta é a casa da FC" troca a casa. Oficina de outra casa é de outra FC.
+    public string FcHouse { get; set; } = string.Empty;
+
+    // True quando a casa foi marcada pelo botão.
+    public bool FcHouseManual { get; set; }
+
+    // 0.10.5: subs cujo loot salvo com uma volta antiga (coletado sem o plugin) já foi conferido e trazido para a hora da saída.
+    // O loot de cada sub só aparece na memória quando ele é selecionado na oficina, então a conferência é por sub.
+    public List<int> LootDatesMoved { get; set; } = [];
+
+    public long HouseVisitAt { get; set; }
+
+    // Tag da FC. Na do painel, aprendida com um personagem dentro da oficina da casa da FC.
+    public string FcTag { get; set; } = string.Empty;
+
+    // ID da FC no jogo. Na do painel, aprendido como a tag: na oficina da FC ou no botão "Esta é a casa da FC".
+    public ulong FcId { get; set; }
+
+    // Último loot visto na memória de cada slot. Loot novo só é salvo quando muda.
+    public Dictionary<int, string> LootSeen { get; set; } = [];
+
+    // Avisos no chat que ainda vão sair. Chave: o que avisa; valor: quando.
+    public Dictionary<string, long> AlertWatch { get; set; } = [];
+
+    // Chave: território, ward, plot da casa e posição do plot ou vaso. "geral" quando não dá para saber qual foi.
+    public Dictionary<string, PlotRecord> Plots { get; set; } = [];
+
+    public SupplyRecord Supplies { get; set; } = new();
+}
+
+[Serializable]
+public class Configuration : FcData, IPluginConfiguration
 {
     public int Version { get; set; } = ConfigMigration.CurrentVersion;
 
@@ -198,42 +254,8 @@ public class Configuration : IPluginConfiguration
     // Log de diagnóstico com cada leitura dos subs e os envios, além dos eventos de loot.
     public bool DetailedLog { get; set; }
 
-    public List<ActiveBuffRecord> ActiveFcBuffs { get; set; } = [];
-
-    // Viagens já entregues ao serviço. Chave: a mesma de Voyages.
-    public Dictionary<string, string> SyncedVoyages { get; set; } = [];
-
-    // Chave: "<id da casa>:<slot>:<hora de retorno>"
-    public Dictionary<string, VoyageRecord> Voyages { get; set; } = [];
-
-    // Chave: "<id da casa>:<slot>"
-    public Dictionary<string, SubRecord> Subs { get; set; } = [];
-
-    // Chave: "<id da casa>:<slot>"
-    public Dictionary<string, WheelRecord> Wheels { get; set; } = [];
-
-    // Airships da FC. Chave: "<id da casa>:<slot>". O loot delas fica em Voyages, com a chave "<id da casa>:air:<slot>:<hora>".
-    public Dictionary<string, SubRecord> Airships { get; set; } = [];
-
-    // Casa da FC ("<mundo>:<ward>:<plot>"): aprendida pela primeira oficina vista, que fica dentro dela. E a última entrada vista neste PC.
-    // Depois disso, só o botão "Esta é a casa da FC" troca a casa. Oficina de outra casa é de outra FC.
-    public string FcHouse { get; set; } = string.Empty;
-    // True quando a casa foi marcada pelo botão.
-    public bool FcHouseManual { get; set; }
-
-    // 0.10.5: subs cujo loot salvo com uma volta antiga (coletado sem o plugin) já foi conferido e trazido para a hora da saída.
-    // O loot de cada sub só aparece na memória quando ele é selecionado na oficina, então a conferência é por sub.
-    public List<int> LootDatesMoved { get; set; } = [];
-    public long HouseVisitAt { get; set; }
-
     // Dias que a linha do tempo da Visão geral mostra: 1, 3 ou 7.
     public int TimelineDays { get; set; } = 1;
-
-    // Tag da FC ligada ao painel, aprendida com um personagem dentro da oficina da casa da FC.
-    public string FcTag { get; set; } = string.Empty;
-
-    // ID da FC do painel, aprendido como a tag: na oficina da FC ou no botão "Esta é a casa da FC".
-    public ulong FcId { get; set; }
 
     // ID aleatório desta instalação, gerado uma vez. É o "dono" na ligação com o código da FC.
     public string OwnerId { get; set; } = string.Empty;
@@ -246,17 +268,9 @@ public class Configuration : IPluginConfiguration
     public string LinkStatus { get; set; } = string.Empty;
     public string LinkRole { get; set; } = string.Empty;
 
-    // Último loot visto na memória de cada slot. Loot novo só é salvo quando muda.
-    public Dictionary<int, string> LootSeen { get; set; } = [];
-
-    // Avisos no chat que ainda vão sair. Chave: o que avisa; valor: quando.
-    public Dictionary<string, long> AlertWatch { get; set; } = [];
-
     // Só para migrar a rega geral da versão de testes. Hoje cada plot tem a sua.
     public GardenRecord Garden { get; set; } = new();
 
-    // Chave: território, ward, plot da casa e posição do plot ou vaso. "geral" quando não dá para saber qual foi.
-    public Dictionary<string, PlotRecord> Plots { get; set; } = [];
-
-    public SupplyRecord Supplies { get; set; } = new();
+    // FCs dos alts deste PC. Chave: ID da FC no jogo. Nada delas vai para o painel ou o Discord da FC do painel.
+    public Dictionary<ulong, FcData> Alts { get; set; } = [];
 }

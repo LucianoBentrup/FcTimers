@@ -49,6 +49,19 @@ public sealed partial class Plugin
         if (HouseKey(id) is not { } house)
             return true;
 
+        // Alt: a primeira oficina ensina a casa da FC dele. Oficina de uma terceira FC não é lida.
+        if (altData is { } alt)
+        {
+            if (alt.FcHouse.Length == 0)
+            {
+                alt.FcHouse = house;
+                SaveConfig();
+                Diagnostics.Write($"Casa da FC {AltLabel(alt)} reconhecida pela oficina ({house})");
+            }
+
+            return alt.FcHouse == house;
+        }
+
         var changed = LearnFcHouse(id);
         var other = house != Config.FcHouse;
         if (Config.Characters.TryGetValue(CurrentCharacterId, out var character))
@@ -137,13 +150,14 @@ public sealed partial class Plugin
             Diagnostics.Detail($"Dentro da casa {current ?? "?"} (casa da FC: {(Config.FcHouse.Length == 0 ? "?" : Config.FcHouse)})");
         }
 
-        if (currentOtherFc || Config.FcHouse.Length == 0 || current != Config.FcHouse || now - Config.HouseVisitAt < HouseVisitStep)
+        var data = Data;
+        if (Blocked || data.FcHouse.Length == 0 || current != data.FcHouse || now - data.HouseVisitAt < HouseVisitStep)
             return;
 
-        if (now - Config.HouseVisitAt >= HouseVisitLogGap)
-            Diagnostics.Write("Entrou na casa da FC");
-        Config.HouseVisitAt = now;
+        if (now - data.HouseVisitAt >= HouseVisitLogGap)
+            Diagnostics.Write(altData == null ? "Entrou na casa da FC" : $"Entrou na casa da FC {AltLabel(data)}");
+        data.HouseVisitAt = now;
         SaveConfig();
-        Sync.ReportHouseVisit(now, CurrentCharacterName());
+        CurrentSync.ReportHouseVisit(now, CurrentCharacterName());
     }
 }

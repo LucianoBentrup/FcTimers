@@ -66,7 +66,7 @@ public sealed class ConfigWindow : ThemedWindow
         {
             var enabled = character.Enabled;
             var world = repeated.Contains(character.Name) ? $" ({(character.World.Length > 0 ? character.World : L.UnknownWorld)})" : string.Empty;
-            var mark = (id == plugin.CurrentCharacterId ? $" · {L.Current}" : string.Empty) + (character.OtherFc ? $" · {L.OtherFc}" : string.Empty);
+            var mark = (id == plugin.CurrentCharacterId ? $" · {L.Current}" : string.Empty) + (!character.OtherFc ? string.Empty : config.Alts.TryGetValue(character.FcId, out var alt) ? $" · {L.AltFc(Plugin.AltLabel(alt))}" : $" · {L.OtherFc}");
             if (ImGui.Checkbox($"{character.Name}{world}{mark}###{id}", ref enabled))
             {
                 character.Enabled = enabled;

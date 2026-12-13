@@ -192,7 +192,7 @@ public sealed class FcView
     private int revision = -1;
     private RemoteState? source;
 
-    public static FcView Build(Configuration config, LocalReadings local, RemoteState? remote, long remoteOffset, FcView? previous = null, int revision = -1)
+    public static FcView Build(FcData config, LocalReadings local, RemoteState? remote, long remoteOffset, FcView? previous = null, int revision = -1)
     {
         // O relógio do servidor pode estar alguns segundos diferente do PC.
         long Local(long serverTime) => serverTime == 0 ? 0 : serverTime + remoteOffset;
@@ -204,7 +204,7 @@ public sealed class FcView
             var slot = int.Parse(key.Split(':')[^1]);
             if (subs.TryGetValue(slot, out var other) && other.View.ReturnTime > record.ReturnTime)
                 continue;
-            subs[slot] =(new SubView(slot, record.Name, record.ReturnTime, record.Details, record.Parts, record.DepartedAt), local.Subs.GetValueOrDefault(slot));
+            subs[slot] = (new SubView(slot, record.Name, record.ReturnTime, record.Details, record.Parts, record.DepartedAt), local.Subs.GetValueOrDefault(slot));
         }
 
         foreach (var (slotText, sub) in remote?.Subs ?? [])

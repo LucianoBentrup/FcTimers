@@ -127,7 +127,7 @@ public sealed partial class Plugin : IDalamudPlugin
         Diagnostics.Write($"Plugin {DisplayVersion} iniciado");
 
         Link = new FcLink(Config, SaveConfig, message => Diagnostics.Write(message), Notify);
-        Sync = new SyncClient(Config, SaveConfig, Diagnostics.Write, IsMarketable, () => MarketWorld);
+        Sync = new SyncClient(Config, Config, SaveConfig, Diagnostics.Write, IsMarketable, () => MarketWorld);
         Diagnostics.Write($"Itens do estoque: {LookupItem(Supplies.CeruleumTank)?.Name ?? "?"} e {LookupItem(Supplies.RepairMaterials)?.Name ?? "?"}");
 
         // No jogo, cada ação da FC é um status com o mesmo nome-base, sem o nível.
@@ -404,7 +404,7 @@ public sealed partial class Plugin : IDalamudPlugin
         nextUpdate = DateTime.UtcNow.AddSeconds(1);
 
         characterEnabled = IsCurrentCharacterEnabled();
-        if (characterEnabled && !currentOtherFc)
+        if (characterEnabled && !Blocked)
         {
             ReadWheels(now);
             ReadActiveBuffs(now);
@@ -417,21 +417,11 @@ public sealed partial class Plugin : IDalamudPlugin
         else
             lastIndoorHouse = null;
 
-        Sync.ReportSupplies(Config.Supplies);
+        ReportStored(Config, Sync, now);
+        foreach (var (fcId, alt) in Config.Alts)
+            ReportStored(alt, AltSync(fcId), now);
 
-        foreach (var (key, plot) in Config.Plots.Where(p => p.Value.WateredAt != 0 || p.Value.Beds.Count > 0))
-        {
-            if (plot.Beds.Count == 0)
-            {
-                Sync.ReportPlot(key, plot.Name, plot.WateredAt, plot.NextWaterAt, plot.DieAt, plot.Indoor);
-                continue;
-            }
-
-            var beds = Beds.Summarize(plot, now);
-            Sync.ReportPlot(key, plot.Name, Beds.LastChange(plot), beds.NextWaterAt, beds.DieAt, plot.Indoor, Beds.HarvestAlertAt(plot), beds.Ready);
-        }
-
-        if (DateTime.UtcNow >= autoLogAt && !Sync.SendingLog)
+        if (DateTime.UtcNow >= autoLogAt && !CurrentSync.SendingLog)
         {
             autoLogAt = DateTime.MaxValue;
             firstQueuedLog = DateTime.MaxValue;
@@ -450,9 +440,85 @@ public sealed partial class Plugin : IDalamudPlugin
         }
 
         View = FcView.Build(Config, localReadings, Sync.Remote, Sync.RemoteOffset, View, ConfigRevision);
-        CheckAlerts(now);
+        CheckAlerts(View, Config, null, now);
+
+        // FCs dos alts: cada uma com a própria sincronia, visão e avisos no jogo, marcados com a tag dela.
+        var altViews = new Dictionary<ulong, FcView>();
+        foreach (var (fcId, alt) in Config.Alts)
+        {
+            if (fcId == Config.FcId)
+                continue;
+            var sync = AltSync(fcId);
+            sync.WindowOpen = mainWindow.IsOpen;
+            sync.Tick();
+            var view = FcView.Build(alt, AltReadings(fcId), sync.Remote, sync.RemoteOffset, AltViews.GetValueOrDefault(fcId), ConfigRevision);
+            altViews[fcId] = view;
+            CheckAlerts(view, alt, AltLabel(alt), now);
+        }
+
+        AltViews = altViews;
         UpdateDtr(now);
     }
+
+    // O que este PC guarda de estoque e plantação vai ao serviço da FC dona dos dados.
+    private static void ReportStored(FcData data, SyncClient sync, long now)
+    {
+        sync.ReportSupplies(data.Supplies);
+        foreach (var (key, plot) in data.Plots.Where(p => p.Value.WateredAt != 0 || p.Value.Beds.Count > 0))
+        {
+            if (plot.Beds.Count == 0)
+            {
+                sync.ReportPlot(key, plot.Name, plot.WateredAt, plot.NextWaterAt, plot.DieAt, plot.Indoor);
+                continue;
+            }
+
+            var beds = Beds.Summarize(plot, now);
+            sync.ReportPlot(key, plot.Name, Beds.LastChange(plot), beds.NextWaterAt, beds.DieAt, plot.Indoor, Beds.HarvestAlertAt(plot), beds.Ready);
+        }
+    }
+
+    // FC do personagem logado: a do painel (a própria Configuration) ou a de um alt.
+    // Leituras do jogo e envios vão sempre para ela.
+    private FcData? altData;
+    private ulong altId;
+    private readonly Dictionary<ulong, SyncClient> altSyncs = [];
+    private readonly Dictionary<ulong, LocalReadings> altReadings = [];
+
+    // Quando este PC leu cada coisa, separado por FC: a leitura de um alt não esconde o que o serviço tem da FC do painel.
+    private LocalReadings Readings => altData == null ? localReadings : AltReadings(altId);
+
+    private LocalReadings AltReadings(ulong fcId)
+    {
+        if (!altReadings.TryGetValue(fcId, out var readings))
+            altReadings[fcId] = readings = new LocalReadings();
+        return readings;
+    }
+
+    public FcData Data => altData ?? Config;
+    public SyncClient CurrentSync => altData == null ? Sync : AltSync(altId);
+    public Dictionary<ulong, FcView> AltViews { get; private set; } = [];
+    public bool CurrentCharacterAlt => characterEnabled && altData != null;
+    public ulong CurrentAltId => altData == null ? 0 : altId;
+
+    // Personagem de outra FC que ainda não tem FC de alt (o ID da FC não carregou): nada é lido.
+    private bool Blocked => currentOtherFc && altData == null;
+
+    public static string AltLabel(FcData alt) => alt.FcTag.Length > 0 ? $"«{alt.FcTag}»" : alt.FcName.Length > 0 ? alt.FcName : $"FC {alt.FcId}";
+
+    private SyncClient AltSync(ulong fcId)
+    {
+        if (!altSyncs.TryGetValue(fcId, out var sync))
+        {
+            sync = new SyncClient(Config, Config.Alts[fcId], SaveConfig, Diagnostics.Write, IsMarketable, () => MarketWorld, fcId) { FcId = fcId };
+            altSyncs[fcId] = sync;
+        }
+
+        return sync;
+    }
+
+    // Personagens marcados de uma FC, para a lista Minhas FCs e a ordem de login.
+    public List<CharacterRecord> CharactersOf(ulong fcId)
+        => Config.Characters.Values.Where(c => c.Enabled && c.FcId == fcId).OrderBy(c => c.Name).ToList();
 
     // Personagem novo entra na lista desmarcado, e só um personagem marcado lê e envia dados.
     private bool IsCurrentCharacterEnabled()
@@ -503,7 +569,7 @@ public sealed partial class Plugin : IDalamudPlugin
         {
             character.OtherFc = true;
             SaveConfig();
-            Diagnostics.Write($"{name} é de outra FC (ID {character.FcId}, «{tag}»; FC do painel: ID {Config.FcId}, «{Config.FcTag}»). Nada deste personagem é lido nem enviado.");
+            Diagnostics.Write($"{name} é de outra FC (ID {character.FcId}, «{tag}»; FC do painel: ID {Config.FcId}, «{Config.FcTag}»). Os dados dele ficam na FC do alt, fora do painel.");
         }
         else if (other == false && character.OtherFc)
         {
@@ -516,6 +582,30 @@ public sealed partial class Plugin : IDalamudPlugin
         CurrentFcId = character.FcId;
         CurrentFcTag = tag;
         Sync.FcId = character.FcId;
+
+        // Alt de outra FC, com o ID da FC lido: os dados vão para a FC dele, nunca para a do painel.
+        // Só pelo ID: a tag sozinha pode coincidir, e sem ID não dá para saber qual FC é.
+        altData = null;
+        altId = 0;
+        if (character.Enabled && !TestOtherFc && character.FcId != 0 && other == true)
+        {
+            if (!Config.Alts.TryGetValue(character.FcId, out var alt))
+            {
+                alt = new FcData { FcId = character.FcId };
+                Config.Alts[character.FcId] = alt;
+                SaveConfig();
+                Diagnostics.Write($"FC de alt nova: ID {character.FcId}, «{tag}»");
+            }
+
+            if (tag.Length > 0 && alt.FcTag != tag)
+            {
+                alt.FcTag = tag;
+                SaveConfig();
+            }
+
+            altData = alt;
+            altId = character.FcId;
+        }
 
         // Guardado só para personagem ativo: é o nome do log enviado depois de deslogar.
         lastCharacterActive = character.Enabled;
@@ -570,7 +660,7 @@ public sealed partial class Plugin : IDalamudPlugin
 
     public void SendLog(string source)
     {
-        if (!CanSendLog || !Sync.SendLog(CurrentCharacterName(), LogText()))
+        if (!CanSendLog || !CurrentSync.SendLog(CurrentCharacterName(), LogText()))
             return;
 
         Diagnostics.Write($"Enviando o log ao serviço ({source})");

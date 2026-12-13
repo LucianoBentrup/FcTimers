@@ -46,7 +46,7 @@ public sealed partial class Plugin
             return;
 
         var changed = false;
-        foreach (var (key, plot) in Config.Plots)
+        foreach (var (key, plot) in Data.Plots)
         {
             if (plot.ObjectKey == 0 || !IsHere(key, plot.Indoor, manager) || ReadSlots(manager, plot.Indoor, plot.ObjectKey) is not { } slots)
                 continue;
@@ -64,7 +64,7 @@ public sealed partial class Plugin
 
     // Rega do campo pelo serviço (outro membro ou outro PC). 0: nada lá.
     private long RemoteWateredAt(string key)
-        => Sync.Remote?.Plots.GetValueOrDefault(key) is { NextWaterAt: > 0 } shared ? shared.NextWaterAt - PlotRecord.WaterIntervalSeconds : 0;
+        => CurrentSync.Remote?.Plots.GetValueOrDefault(key) is { NextWaterAt: > 0 } shared ? shared.NextWaterAt - PlotRecord.WaterIntervalSeconds : 0;
 
     private long? PlantMark(string key, int bed)
     {
@@ -130,7 +130,7 @@ public sealed partial class Plugin
                 matching.Add(pair.Item1);
         }
 
-        if (Config.Plots.TryGetValue(key, out var known) && known.ObjectKey != 0)
+        if (Data.Plots.TryGetValue(key, out var known) && known.ObjectKey != 0)
         {
             if (matching.Contains(known.ObjectKey))
                 return;
@@ -140,7 +140,7 @@ public sealed partial class Plugin
         }
 
         // Objeto já ligado a outro campo não serve para este.
-        matching.ExceptWith(Config.Plots.Where(p => p.Key != key && p.Value.ObjectKey != 0).Select(p => p.Value.ObjectKey));
+        matching.ExceptWith(Data.Plots.Where(p => p.Key != key && p.Value.ObjectKey != 0).Select(p => p.Value.ObjectKey));
 
         var directAll = DirectKeys(objects).ToList();
         var direct = directAll.Where(matching.Contains).ToList();
@@ -154,7 +154,7 @@ public sealed partial class Plugin
         if (matching.Count > 1 && NearestToSibling(key, matching) is { } near)
             matching = [near];
 
-        Diagnostics.Write($"Ligação de {Config.Plots.GetValueOrDefault(key)?.Name ?? key}: Bed {bed}, {menu}, "
+        Diagnostics.Write($"Ligação de {Data.Plots.GetValueOrDefault(key)?.Name ?? key}: Bed {bed}, {menu}, "
             + $"{objects->DataMap.Count} objetos, candidatos [{string.Join(", ", matching.Order())}], alvo [{string.Join(", ", directAll)}]");
 
         if (matching.Count == 0)
@@ -171,7 +171,7 @@ public sealed partial class Plugin
 
         linkCandidates.Remove(key);
         pendingLinks[key] = matching.First();
-        if (Config.Plots.TryGetValue(key, out var plot))
+        if (Data.Plots.TryGetValue(key, out var plot))
         {
             ApplyPendingLink(key, plot);
             SaveConfig();
@@ -181,7 +181,7 @@ public sealed partial class Plugin
     private ushort? NearestToSibling(string key, HashSet<ushort> candidates)
     {
         var house = string.Join(':', key.Split(':').Take(4));
-        var siblings = Config.Plots.Where(p => p.Key != key && p.Value.ObjectKey != 0 && p.Key.StartsWith(house + ":", StringComparison.Ordinal))
+        var siblings = Data.Plots.Where(p => p.Key != key && p.Value.ObjectKey != 0 && p.Key.StartsWith(house + ":", StringComparison.Ordinal))
             .Select(p => (int)p.Value.ObjectKey).ToList();
         if (siblings.Count == 0)
             return null;
@@ -265,7 +265,7 @@ public sealed partial class Plugin
 
     private void TendBeds(string key, int bed)
     {
-        if (Config.Plots.TryGetValue(key, out var plot) && plot.Beds.Count > 0)
+        if (Data.Plots.TryGetValue(key, out var plot) && plot.Beds.Count > 0)
         {
             Beds.Tend(plot, bed, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             SaveConfig();
@@ -280,7 +280,7 @@ public sealed partial class Plugin
 
     private void FertilizeBeds(int bed)
     {
-        if (RecentGardenKey() is not { } key || !Config.Plots.TryGetValue(key, out var plot) || plot.Beds.Count == 0)
+        if (RecentGardenKey() is not { } key || !Data.Plots.TryGetValue(key, out var plot) || plot.Beds.Count == 0)
             return;
         Beds.Fertilize(plot, bed, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         SaveConfig();

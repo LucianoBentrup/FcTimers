@@ -123,6 +123,16 @@ public class MainWindow : ThemedWindow
             }
         }
 
+        if (MyFcsView.Visible(plugin))
+        {
+            using var tab = ImRaii.TabItem($"{L.TabMyFcs}###myfcs");
+            if (tab)
+            {
+                UiKit.ActiveTabLine();
+                MyFcsView.Draw(plugin, now);
+            }
+        }
+
         // TESTE: tirar depois da fase de testes.
         if (TestTools.Enabled && plugin.IsDevBuild)
         {
@@ -179,7 +189,7 @@ public class MainWindow : ThemedWindow
         {
             UiKit.Icon(FontAwesomeIcon.UserSecret, UiKit.Muted);
             using (ImRaii.PushColor(ImGuiCol.Text, UiKit.Muted))
-                ImGui.TextWrapped(L.OtherFcNow);
+                ImGui.TextWrapped(plugin.CurrentCharacterAlt ? L.AltNow(Plugin.AltLabel(plugin.Data)) : L.OtherFcNow);
             ImGui.Spacing();
         }
 

@@ -257,6 +257,16 @@ async function guildName(env, guildId) {
   }
 }
 
+// Rota de uma FC de alt: só com o token do dono (a chave antiga não separa quem é quem).
+// O ID da FC ligada continua indo para ela; qualquer outro vira a FC privada "alt:<dono>:<id>".
+export function altTarget(param, caller) {
+  if (param == null) return null;
+  if (!/^\d{1,20}$/.test(param) || param === '0') return { error: 'invalid fcId', status: 400 };
+  if (!caller?.owner) return { error: 'alts need link', status: 403 };
+  if (caller.gameFcId && param === String(caller.gameFcId)) return null;
+  return { fc: `alt:${caller.owner}:${param}`, gameFcId: param };
+}
+
 const cleanFcName = (value) => (typeof value === 'string' ? value.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 40) || null : null);
 
 export default {
@@ -277,18 +287,24 @@ export default {
     // Pedido ainda não aceito: nada entra nem sai até o dono da FC ou um admin aceitar.
     if (caller.status === 'pending') return json({ error: 'pending' }, 403);
 
-    const stub = env.FC_STATE.get(env.FC_STATE.idFromName(caller.fc));
+    // FC de um alt (?fcId=): fica num objeto só do dono, sem Discord, separado da FC ligada.
+    const alt = altTarget(new URL(request.url).searchParams.get('fcId'), caller);
+    if (alt?.error) return json({ error: alt.error }, alt.status);
+    if (alt && !forOwner) return json({ error: 'not found' }, 404);
+
+    const stub = env.FC_STATE.get(env.FC_STATE.idFromName(alt?.fc ?? caller.fc));
     if (request.method === 'POST') {
       const text = await request.text();
       // Envio de um personagem de outra FC (alt): fica de fora desta FC, sem erro para o plugin.
-      if (caller.gameFcId) {
+      if (caller.gameFcId || alt) {
+        const expected = alt ? alt.gameFcId : caller.gameFcId;
         let fcId = null;
         try {
           fcId = JSON.parse(text)?.fcId ?? null;
         } catch {
           // O objeto da FC responde ao JSON inválido.
         }
-        if (fcId != null && String(fcId) !== caller.gameFcId) return json({ ok: true, stored: false, reason: 'other-fc' }, 202);
+        if (fcId != null && String(fcId) !== expected) return json({ ok: true, stored: false, reason: 'other-fc' }, 202);
       }
       // Quem mandou vem do token, nunca do pedido: o log de um membro não sobrescreve o de outro.
       const headers = new Headers(request.headers);
