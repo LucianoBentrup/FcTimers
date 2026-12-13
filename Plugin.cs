@@ -78,6 +78,7 @@ public sealed partial class Plugin : IDalamudPlugin
     // O personagem logado é de outra FC: não lê nem envia nada além da oficina, que é onde ele pode voltar a valer.
     private bool currentOtherFc;
     private bool inWorkshop;
+    private bool brokenKeysMoved;
     private string lastSelectedLoot = string.Empty;
     private string? lastIndoorHouse;
     private (string Key, string Name, bool Indoor, DateTime SeenAt)? lastHousingObject;

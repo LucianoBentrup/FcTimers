@@ -12,7 +12,7 @@
 - Quando um submarino volta, sai o aviso de pronto. Submarinos que voltam até 15 minutos um do outro entram no mesmo aviso, que sai quando o último voltar. O lembrete de esquecido segue a mesma regra.
 - Plantação, por plot: lembrete 1 hora antes de poder regar, aviso quando pode regar, e um aviso 3, 2 e 1 hora antes de morrer.
 - Cada viagem e cada rega avisa uma vez só. Algo visto pela primeira vez quando já estava pronto não gera aviso.
-- Quando um buff da mesa da roda fica pronto, sai um aviso marcando @Subs, uma vez só. Buff visto pela primeira vez já pronto não gera aviso.
+- Quando um buff da mesa da roda fica pronto, sai um aviso marcando @Subs, uma vez só. Buff visto pela primeira vez já pronto não gera aviso. Só vale a mesa da casa da FC.
 - A cada 30 minutos o serviço compara a versão atual do jogo (Thaliak) com a que o Dalamud suporta (goatcorp). Enquanto o Dalamud não suporta o patch, o painel mostra "🧩 ⚠️ Dalamud ainda desatualizado", sem aviso nem marcação.
 - Lembrete de esquecido: um sub que voltou há mais de 2 horas e não saiu de novo ganha um lembrete, uma vez por viagem. Um vaso de dentro de casa ganha um lembrete quando outro vaso da mesma casa foi regado há 15 minutos ou mais e ele, que já podia ser regado, não foi.
 - Nos avisos de plantação, só os vasos de dentro de casa ou de quarto privado aparecem pelo nome. Os canteiros de fora são regados juntos, então aparecem como "a plantação" ou "os canteiros de fora".
@@ -160,7 +160,7 @@
 - Lembretes: 1 h antes, 15 min antes ou os dois (no máximo 2 por evento). No canal dos avisos, marcando só quem se inscreveu (Talvez também; reserva e Não vou, não). Por DM, só para quem ligou "Lembrete por DM" na seção Eventos. O lembrete é marcado antes de sair, para nunca sair repetido.
 - Quem sobe da reserva recebe DM, se ligou a DM.
 - Cancelar: quem criou ou quem gerencia. Os inscritos e a reserva são avisados como num lembrete.
-- O evento fecha 2 horas depois do início: o post perde os botões. Se repete toda semana, o da semana seguinte é postado na hora, com a lista limpa. Fechado, fica guardado 14 dias.
+- O evento fecha 2 horas depois do início: o post perde os botões. Se repete toda semana, o da semana seguinte é postado na hora, com a lista limpa. Se o post falhar, ele sai no alarme seguinte. Fechado, fica guardado 14 dias.
 - No máximo 25 eventos abertos.
 - O plugin recebe em `/state` os eventos abertos (título, tipo, hora, inscritos e vagas), sem quem se inscreveu. A ligação entre a conta do Discord e o personagem ainda não existe; tudo que depende dela fica em `service/src/link.js`.
 

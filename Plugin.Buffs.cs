@@ -16,6 +16,11 @@ public sealed partial class Plugin
         if (manager == null || slots == null)
             return;
 
+        // Wheel Stand de outra casa (a casa pessoal, por exemplo) não vale pelo da FC.
+        var houseId = manager->GetCurrentIndoorHouseId();
+        if (Config.FcHouse.Length > 0 && HouseKey(houseId) != Config.FcHouse)
+            return;
+
         localReadings.Wheels = now;
         Sync.ReportBuffs(slots.Select(s => new BuffReading(
             s.Slot,
@@ -23,7 +28,7 @@ public sealed partial class Plugin
             LookupItem(s.ItemId)?.Name ?? $"Buff {s.Slot + 1}",
             s.Percent >= 100 ? 0 : s.Hours)).ToList());
 
-        var house = HouseNumber(manager->GetCurrentIndoorHouseId());
+        var house = HouseNumber(houseId);
         if (LootLedger.MoveHouse(Config.Wheels, LootLedger.BrokenHouse, house) > 0)
             SaveConfig();
         var prefix = $"{house}:";

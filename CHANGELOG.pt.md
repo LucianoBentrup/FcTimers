@@ -16,6 +16,10 @@ e é o que a janela de novidades mostra quando o plugin está em português. Reg
 
 ### Fixed
 - **Submarinos:** alts de FCs diferentes no mesmo PC mantêm os próprios subs e loot.
+- **Discord:** duas rodas iguais prontas juntas não repetem mais o aviso.
+- **Discord:** o aviso de colheita sai na hora, mesmo sem ninguém online.
+- **Eventos:** evento semanal continua se repetindo mesmo se um post falhar.
+- **Wheel Stand:** mesa fora da casa da FC não substitui mais a da FC.
 
 ## [0.10.9] - 2026-12-04
 

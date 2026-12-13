@@ -498,19 +498,17 @@ export const InteractMethods = {
         const closed = await this.changeEvent(event.id, (e) => { Object.assign(e, { status: 'done', closedAt: now }); });
         const transport = transportOf('events', settings, this.env, this.legacy);
         if (transport && closed.messageId) await transport.edit(closed.messageId, eventPost(closed, lang, state));
-        if (closed.repeat && transport) {
+        // A próxima semana fica guardada mesmo se o post falhar (ou sem canal): sai no próximo alarme, e a série não se perde.
+        if (closed.repeat) {
           const next = nextOccurrence(closed, newId(), now);
-          next.channelId = settings.eventsChannel;
-          const sent = await transport.create(eventPost(next, lang, state));
-          if (sent.ok) {
-            next.messageId = sent.id;
-            const events = await this.events();
-            events[next.id] = next;
-            await this.ctx.storage.put('events', events);
-          } else {
-            console.error(`Discord respondeu ${sent.status} ao postar a próxima semana`);
-          }
+          next.channelId = settings.eventsChannel ?? null;
+          const events = await this.events();
+          events[next.id] = next;
+          await this.ctx.storage.put('events', events);
+          await this.postPending(next, transport, lang, state);
         }
+      } else if (event.status === 'open' && !event.messageId && event.repeat) {
+        await this.postPending(event, transportOf('events', settings, this.env, this.legacy), lang, state);
       }
       if (pruneDue(event, now)) {
         const events = await this.events();
@@ -519,5 +517,17 @@ export const InteractMethods = {
       }
     }
     return eventsWakeAt(await this.events(), now);
+  },
+
+  // Post da semana seguinte que ainda não saiu.
+  async postPending(event, transport, lang, state) {
+    if (!transport) return;
+    const channelId = state.settings?.eventsChannel ?? null;
+    const sent = await transport.create(eventPost({ ...event, channelId }, lang, state));
+    if (!sent.ok) {
+      console.error(`Discord respondeu ${sent.status} ao postar a próxima semana`);
+      return;
+    }
+    await this.changeEvent(event.id, (e) => { Object.assign(e, { messageId: sent.id, channelId }); });
   },
 };

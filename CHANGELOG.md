@@ -20,6 +20,10 @@ Portuguese). Rules for every entry:
 
 ### Fixed
 - **Submarines:** alts from different FCs on one PC keep their own subs and loot.
+- **Discord:** two identical wheels ready together no longer repeat the alert.
+- **Discord:** the harvest alert goes out on time, even with nobody online.
+- **Events:** a weekly event keeps repeating even when a post fails.
+- **Wheel Stand:** a stand outside the FC house no longer replaces the FC's.
 
 ## [0.10.9] - 2026-12-04
 

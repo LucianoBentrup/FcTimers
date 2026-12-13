@@ -194,10 +194,13 @@ public sealed class FcView
         long Local(long serverTime) => serverTime == 0 ? 0 : serverTime + remoteOffset;
 
         var subs = new Dictionary<int, (SubView View, long ObservedAt)>();
+        // Subs de uma casa antiga (a FC mudou de casa) ficam guardados com a mesma posição: vale a volta mais nova.
         foreach (var (key, record) in config.Subs)
         {
             var slot = int.Parse(key.Split(':')[^1]);
-            subs[slot] = (new SubView(slot, record.Name, record.ReturnTime, record.Details, record.Parts, record.DepartedAt), local.Subs.GetValueOrDefault(slot));
+            if (subs.TryGetValue(slot, out var other) && other.View.ReturnTime > record.ReturnTime)
+                continue;
+            subs[slot] =(new SubView(slot, record.Name, record.ReturnTime, record.Details, record.Parts, record.DepartedAt), local.Subs.GetValueOrDefault(slot));
         }
 
         foreach (var (slotText, sub) in remote?.Subs ?? [])
@@ -214,7 +217,9 @@ public sealed class FcView
         foreach (var (key, record) in config.Airships)
         {
             var slot = int.Parse(key.Split(':')[^1]);
-            airships[slot] = (new SubView(slot, record.Name, record.ReturnTime, record.Details), local.Airships.GetValueOrDefault(slot));
+            if (airships.TryGetValue(slot, out var other) && other.View.ReturnTime > record.ReturnTime)
+                continue;
+            airships[slot] =(new SubView(slot, record.Name, record.ReturnTime, record.Details), local.Airships.GetValueOrDefault(slot));
         }
 
         foreach (var (slotText, ship) in remote?.Airships ?? [])

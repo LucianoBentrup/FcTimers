@@ -282,8 +282,7 @@ function deathWarningDue(plot, now) {
 export function markSent(state, alert) {
   if (alert.kind === 'airshipReady') {
     for (const sent of alert.subs) {
-      const ship = Object.values(state.airships ?? {}).find((s) => s.name === sent.name && s.returnTime === sent.returnTime);
-      if (ship) ship.notified = ship.returnTime;
+      for (const ship of Object.values(state.airships ?? {}).filter((s) => s.name === sent.name && s.returnTime === sent.returnTime)) ship.notified = ship.returnTime;
     }
     return;
   }
@@ -297,15 +296,15 @@ export function markSent(state, alert) {
       if (worn) worn.repairWarned = true;
       continue;
     }
-    const sub = Object.values(state.subs).find((s) => s.name === sent.name && s.returnTime === sent.returnTime);
-    if (!sub) continue;
-    if (alert.kind === 'subReady') sub.notified = sub.returnTime;
-    else if (alert.kind === 'subForgotten') sub.forgotten = sub.returnTime;
-    else sub.reminded = sub.returnTime;
+    // Dois iguais (mesmo nome e horário) saem no mesmo aviso, então os dois ficam marcados.
+    for (const sub of Object.values(state.subs).filter((s) => s.name === sent.name && s.returnTime === sent.returnTime)) {
+      if (alert.kind === 'subReady') sub.notified = sub.returnTime;
+      else if (alert.kind === 'subForgotten') sub.forgotten = sub.returnTime;
+      else sub.reminded = sub.returnTime;
+    }
   }
   for (const sent of alert.wheels ?? []) {
-    const wheel = Object.values(state.buffs).find((b) => b.name === sent.name && b.readyTime === sent.readyTime);
-    if (wheel) wheel.notified = wheel.readyTime;
+    for (const wheel of Object.values(state.buffs).filter((b) => b.name === sent.name && b.readyTime === sent.readyTime)) wheel.notified = wheel.readyTime;
   }
   for (const sent of alert.plots ?? []) {
     const plot = state.plots?.[sent.key];
@@ -328,7 +327,7 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 // Nomes só dos vasos de dentro de casa. Os canteiros de fora são regados juntos, então não vale listar.
 function plotNames(plots) {
-  const names = plots.filter((p) => p.indoor).map((p) => `**${p.name}**`);
+  const names = plots.filter((p) => p.indoor).map((p) => `**${cleanName(p.name)}**`);
   if (names.length === 0) return '';
   if (plots.some((p) => !p.indoor)) names.push('os canteiros de fora');
   return ` (${joinList(names)})`;
@@ -407,7 +406,7 @@ export function alertPayload(alert, roleId) {
     },
     sectorUnlocked: () => `🗺️ **${alert.notice.subName}** desbloqueou ${joinList(alert.notice.sectors.map((s) => `**${s}**`))}!`,
     plotDying: () => {
-      const named = alert.plots.filter((p) => p.indoor).map((p) => `**${p.name}** <t:${p.dieAt}:R>`);
+      const named = alert.plots.filter((p) => p.indoor).map((p) => `**${cleanName(p.name)}** <t:${p.dieAt}:R>`);
       const outside = alert.plots.filter((p) => !p.indoor);
       const outsideDies = Math.min(...outside.map((p) => p.dieAt));
       if (named.length === 0) return `⚠️ Se ninguém regar, a plantação morre <t:${outsideDies}:R>!`;
@@ -938,6 +937,7 @@ export function nextEvent(state, now) {
     ...plots.filter((p) => p.dieAt > 0).flatMap((p) => [p.dieAt, ...DEATH_WARNINGS.map((before) => p.dieAt - before)]),
     ...Object.values(state.subs).filter((s) => s.returnTime > 0).map((s) => s.returnTime + FORGOTTEN_SUB),
     ...plots.filter((p) => p.indoor).map((p) => p.observedAt + FORGOTTEN_PLOT),
+    ...plots.map((p) => p.readyAt ?? 0),
     ...Object.values(state.subs).filter((s) => needsRepair(s) && !s.repairWarned).map((s) => s.observedAt + REPAIR_SETTLE),
     ...Object.values(state.buffs).map((b) => b.readyTime),
     ...(state.activeBuffs?.buffs ?? []).map((b) => b.endTime ?? 0),

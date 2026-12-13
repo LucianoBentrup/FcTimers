@@ -13,6 +13,16 @@ public class FcViewTests
         => FcView.Build(config, local ?? new LocalReadings(), remote, 0);
 
     [Fact]
+    public void Sub_da_casa_antiga_na_mesma_posicao_nao_passa_por_cima_do_atual()
+    {
+        var config = new Configuration();
+        config.Subs["2:0"] = new SubRecord { Name = "Novo", ReturnTime = Now + 100 };
+        config.Subs["1:0"] = new SubRecord { Name = "Antigo", ReturnTime = Now - 90 * 86400 };
+
+        Assert.Equal("Novo", Build(config).Subs.Single().Name);
+    }
+
+    [Fact]
     public void Vale_a_leitura_mais_recente_do_sub_entre_este_PC_e_o_servico()
     {
         var config = new Configuration();

@@ -15,6 +15,11 @@ public sealed partial class Plugin
     // Chaves de antes da 0.10.10, com o nome do tipo no lugar do número, passam para a casa da oficina da FC.
     private void MoveBrokenHouseKeys(string house)
     {
+        // Roda a cada frame dentro da oficina: depois da primeira passada não há mais nada para mover.
+        if (brokenKeysMoved)
+            return;
+        brokenKeysMoved = true;
+
         var moved = LootLedger.MoveHouse(Config.Subs, LootLedger.BrokenHouse, house)
             + LootLedger.MoveHouse(Config.Airships, LootLedger.BrokenHouse, house)
             + LootLedger.MoveHouse(Config.Voyages, LootLedger.BrokenHouse, house)

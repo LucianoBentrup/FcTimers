@@ -768,3 +768,18 @@ test('estoque: sem baú conhecido, a contagem antiga sem personagens continua va
   assert.equal(state.supplies.tanks, 500);
   assert.match(suppliesSummary(state, at(1, 10)), /-# Faire Saito: 30 tanques$/);
 });
+
+test('duas rodas iguais prontas juntas saem num aviso só, e não voltam a avisar', () => {
+  const state = newState();
+  applyUpdate(state, { buffs: { age: 0, slots: [0, 1].map((slot) => ({ slot, itemId: 7, name: 'Roda', hours: 1 })) } }, at(1, 10));
+  const [alert] = pendingAlerts(state, at(1, 11)).filter((a) => a.kind === 'wheelReady');
+  assert.equal(alert.wheels.length, 2);
+  markSent(state, alert);
+  assert.deepEqual(pendingAlerts(state, at(1, 11, 5)).filter((a) => a.kind === 'wheelReady'), []);
+});
+
+test('a hora de colher acorda o serviço, para o aviso de colheita não esperar outro envio', () => {
+  const state = newState();
+  state.plots.c1 = { name: 'Canteiro 1', nextWaterAt: at(1, 20), dieAt: at(2, 20), observedAt: at(1, 9), readyAt: at(1, 14) };
+  assert.equal(nextEvent(state, at(1, 10)), at(1, 14));
+});
