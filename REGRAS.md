@@ -123,6 +123,13 @@
 - Os avisos no jogo saem para cada FC, com a tag da FC na frente. A barra do jogo conta os subs de todas.
 - A aba Minhas FCs aparece quando há alt: a ordem de login (FC com sub esperando há mais tempo primeiro, depois a próxima volta), os personagens de cada FC, os subs, o estoque, a última visita na casa e o loot do dia.
 - O log enviado por um alt vai para a FC privada dele, não para a FC do painel.
+
+## App no celular
+- Abre em <serviço>/app e instala pela tela inicial (no iPhone, as notificações só funcionam depois de adicionar à Tela de Início).
+- Ligar: no plugin ligado por código, Configurações › Ligar o celular gera um código que vale 10 minutos e uma vez. No app, o código vira um token só de leitura (fca_), que não usa as rotas do plugin. Até 5 celulares por pessoa; sair da FC ou ser removido desliga todos.
+- Mostra a FC ligada e as FCs dos alts do dono: ordem de login, subs, airships, plantação, rodas, estoque e casa. Não baixa viagens nem loot.
+- Notificações: os mesmos avisos do Discord, sem marcação, com o nome da FC quando há alts. A FC de alt, que não tem Discord, avisa só pelo celular. Cada celular inscrito na FC ligada recebe os avisos dela. O app reenvia a inscrição a cada abertura, então FC de alt nova passa a avisar sozinha.
+- Precisa das chaves VAPID no serviço (tools/vapid.mjs gera; a pública no wrangler.toml, a privada como segredo). Sem elas, o app mostra tudo, mas sem o sino.
 - Um buff com tempo sai sozinho do painel quando acaba. Um buff ativado com todos offline só aparece na próxima leitura.
 
 ## Sincronia entre membros

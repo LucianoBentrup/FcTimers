@@ -605,6 +605,8 @@ public sealed partial class Plugin : IDalamudPlugin
 
             altData = alt;
             altId = character.FcId;
+            // A sincronia do painel segue com o ID da FC do painel: o que ela manda continua entrando.
+            Sync.FcId = Config.FcId;
         }
 
         // Guardado só para personagem ativo: é o nome do log enviado depois de deslogar.

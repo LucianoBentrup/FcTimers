@@ -138,6 +138,25 @@ public sealed class FcLink(Configuration config, Action save, Action<string> log
             log("Conta do Discord ligada a este plugin");
     });
 
+    // Código para o app do celular, que vale 10 minutos. O app abre em {ServiceUrl}/app.
+    public string? PhoneCode { get; private set; }
+    public DateTime PhoneCodeUntil { get; private set; }
+    public string AppUrl => $"{ServiceUrl}/app";
+
+    public void PhoneCodeNow() => Run(async () =>
+    {
+        var (status, reply) = await Post<PhoneReply>("/link/app-code", new { }, config.ServiceKey);
+        if (status == HttpStatusCode.OK && reply?.Code is { } code)
+        {
+            PhoneCode = code;
+            PhoneCodeUntil = DateTime.UtcNow.AddSeconds(Math.Max(0, reply.ExpiresAt - DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+            log("Código do app do celular gerado");
+            return;
+        }
+
+        Status = Error(status, reply?.Error, null);
+    });
+
     public void Leave() => Run(async () =>
     {
         var (status, _) = await Post<AccountReply>("/link/leave", new { }, config.ServiceKey);
@@ -276,6 +295,8 @@ public sealed class FcLink(Configuration config, Action save, Action<string> log
             }
         });
     }
+
+    private sealed record PhoneReply(string? Code, long ExpiresAt, string? Error);
 
     private async Task<(HttpStatusCode Status, T? Reply)> Post<T>(string path, object body, string? token = null)
     {

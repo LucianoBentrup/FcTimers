@@ -25,6 +25,9 @@ export const LEGACY_FC = 'fc';
 
 // Quem pode aceitar pedidos e expulsar.
 const MANAGERS = ['owner', 'admin'];
+const APP_CODE_TTL = 600;
+const MAX_APPS = 5;
+const MAX_ALTS = 40;
 const memberId = async (owner) => (await sha256(`member:${owner}`)).slice(0, 16);
 const cleanText = (value) => (typeof value === 'string' ? value.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 40) : '');
 
@@ -46,6 +49,10 @@ export class Registry extends DurableObject {
       case '/managers': return json(await this.managers(body.fc));
       case '/manage': return json(await this.manage(body));
       case '/test-request': return json(await this.testRequest(body));
+      case '/app-code': return json(await this.appCode(body.token));
+      case '/app-pair': return json(await this.appPair(body));
+      case '/alt': return json(await this.alt(body));
+      case '/alts': return json(await this.alts(body.owner));
       default: return json({ error: 'not found' }, 404);
     }
   }
@@ -231,7 +238,9 @@ export class Registry extends DurableObject {
       // Sai de vez: o token para de valer e o pedido some. Pode pedir de novo com o código.
       const ownerKey = `owner:${caller.fc}:${target.owner}`;
       const link = await this.ctx.storage.get(ownerKey);
-      await this.ctx.storage.delete([key, ownerKey, ...(link ? [`token:${link.tokenHash}`] : [])]);
+      const appsKey = `apps:${caller.fc}:${target.owner}`;
+      const apps = ((await this.ctx.storage.get(appsKey)) ?? []).map((hash) => `token:${hash}`);
+      await this.ctx.storage.delete([key, ownerKey, appsKey, ...apps, ...(link ? [`token:${link.tokenHash}`] : [])]);
       return { ok: true, fc: caller.fc, owner: target.owner };
     }
     return { error: 'invalid' };
@@ -250,6 +259,58 @@ export class Registry extends DurableObject {
     return { ok: true };
   }
 
+  // Código para ligar o app do celular: vale 10 minutos e uma vez. Gerado no plugin de quem já é membro.
+  async appCode(token) {
+    const caller = await this.caller(token);
+    if (!caller?.owner || caller.app || caller.status !== 'member') return { error: 'unauthorized' };
+    const code = newCode();
+    const expiresAt = nowSeconds() + APP_CODE_TTL;
+    await this.ctx.storage.put(`appcode:${code}`, { fc: caller.fc, owner: caller.owner, gameFcId: caller.gameFcId ?? null, expiresAt });
+    return { code, expiresAt };
+  }
+
+  // O celular troca o código por um token só de leitura, que cai junto quando o dono sai da FC.
+  async appPair({ code, ip }) {
+    const keys = [`ip:${ip ?? '?'}`];
+    if (await this.tooMany(keys)) return { error: 'too-many' };
+    const normalized = normalizeCode(code);
+    const key = `appcode:${normalized}`;
+    const entry = isCode(normalized) ? await this.ctx.storage.get(key) : null;
+    if (!entry || entry.expiresAt < nowSeconds()) {
+      await this.fail(keys);
+      return { error: 'unknown-code' };
+    }
+    const token = newToken('fca_');
+    const hash = await sha256(token);
+    const appsKey = `apps:${entry.fc}:${entry.owner}`;
+    const apps = ((await this.ctx.storage.get(appsKey)) ?? []).slice(-(MAX_APPS - 1));
+    const record = (await this.ctx.storage.get(`fc:${entry.fc}`)) ?? {};
+    await this.ctx.storage.delete(key);
+    await this.ctx.storage.put({
+      [`token:${hash}`]: { fc: entry.fc, owner: entry.owner, gameFcId: entry.gameFcId, app: true, createdAt: nowSeconds() },
+      [appsKey]: [...apps, hash],
+    });
+    return { token, fcName: record.gameFcName ?? null };
+  }
+
+  // FCs dos alts de cada dono, para o app listar. Só grava quando muda.
+  async alt({ owner, gameFcId, tag }) {
+    if (!isOwner(owner) || !isGameFcId(gameFcId)) return { error: 'invalid' };
+    const key = `alts:${owner}`;
+    const alts = (await this.ctx.storage.get(key)) ?? {};
+    const clean = cleanText(tag) || alts[gameFcId]?.tag || null;
+    if (alts[gameFcId]?.tag === clean) return { ok: true };
+    if (!alts[gameFcId] && Object.keys(alts).length >= MAX_ALTS) return { error: 'too-many' };
+    alts[gameFcId] = { tag: clean };
+    await this.ctx.storage.put(key, alts);
+    return { ok: true };
+  }
+
+  async alts(owner) {
+    if (!isOwner(owner)) return { alts: {} };
+    return { alts: (await this.ctx.storage.get(`alts:${owner}`)) ?? {} };
+  }
+
   async token(token) {
     if (typeof token !== 'string' || token.length > 100) return null;
     return (await this.ctx.storage.get(`token:${await sha256(token)}`)) ?? null;
@@ -259,7 +320,10 @@ export class Registry extends DurableObject {
   async leave(token) {
     const entry = await this.token(token);
     if (!entry) return { ok: false };
-    await this.ctx.storage.delete([`token:${await sha256(token)}`, `owner:${entry.fc}:${entry.owner}`, `member:${entry.fc}:${await memberId(entry.owner)}`]);
+    // Os celulares ligados por este dono caem junto.
+    const appsKey = `apps:${entry.fc}:${entry.owner}`;
+    const apps = ((await this.ctx.storage.get(appsKey)) ?? []).map((hash) => `token:${hash}`);
+    await this.ctx.storage.delete([`token:${await sha256(token)}`, `owner:${entry.fc}:${entry.owner}`, `member:${entry.fc}:${await memberId(entry.owner)}`, appsKey, ...apps]);
     return { ok: true, fc: entry.fc, owner: entry.owner };
   }
 }

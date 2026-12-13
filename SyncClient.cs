@@ -312,6 +312,8 @@ public sealed class SyncClient(Configuration config, FcData data, Action save, A
         var body = new
         {
             fcId = FcIdText,
+            // A tag da FC do alt, para o app do celular mostrar qual FC é.
+            fcTag = altFcId == 0 || data.FcTag.Length == 0 ? null : data.FcTag,
             subs = sendingSubs.Select(s => new
             {
                 slot = s.Slot,

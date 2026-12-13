@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn, execSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { createDecipheriv, createECDH, createHmac, randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -18,7 +19,32 @@ let nextId = 100;
 const messages = new Map();
 // Id da resposta de cada interação (o menu postado no canal), pelo token dela.
 const originals = new Map();
+// Celular simulado: recebe o push cifrado como o serviço de push do navegador.
+const pushes = [];
+const phone = createECDH('prime256v1');
+phone.generateKeys();
+const phoneAuth = randomBytes(16);
+const hkdf = (salt, ikm, info, length) => createHmac('sha256', createHmac('sha256', salt).update(ikm).digest()).update(Buffer.concat([info, Buffer.from([1])])).digest().subarray(0, length);
+function openPush(body) {
+  const salt = body.subarray(0, 16);
+  const serverKey = body.subarray(21, 21 + body[20]);
+  const ikm = hkdf(phoneAuth, phone.computeSecret(serverKey), Buffer.concat([Buffer.from('WebPush: info\0'), phone.getPublicKey(), serverKey]), 32);
+  const decipher = createDecipheriv('aes-128-gcm', hkdf(salt, ikm, Buffer.from('Content-Encoding: aes128gcm\0'), 16), hkdf(salt, ikm, Buffer.from('Content-Encoding: nonce\0'), 12));
+  const data = body.subarray(21 + body[20]);
+  decipher.setAuthTag(data.subarray(data.length - 16));
+  return JSON.parse(Buffer.concat([decipher.update(data.subarray(0, data.length - 16)), decipher.final()]).subarray(0, -1).toString());
+}
+
 const discord = createServer((req, res) => {
+  if (req.url.startsWith('/push/')) {
+    const chunks = [];
+    req.on('data', (chunk) => chunks.push(chunk));
+    req.on('end', () => {
+      pushes.push({ auth: req.headers.authorization, encoding: req.headers['content-encoding'], message: openPush(Buffer.concat(chunks)) });
+      res.writeHead(201).end();
+    });
+    return;
+  }
   let data = '';
   req.on('data', (chunk) => { data += chunk; });
   req.on('end', () => {
@@ -95,9 +121,13 @@ const persist = mkdtempSync(join(tmpdir(), 'fc-timers-'));
 // Chave de teste do app do Discord, gerada aqui, para assinar os comandos como o Discord faz.
 const discordKeys = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
 const discordPublic = Buffer.from(await crypto.subtle.exportKey('raw', discordKeys.publicKey)).toString('hex');
+const vapidKeys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign']);
+const vapidPublic = Buffer.from(await crypto.subtle.exportKey('raw', vapidKeys.publicKey)).toString('base64url');
+const vapidPrivate = (await crypto.subtle.exportKey('jwk', vapidKeys.privateKey)).d;
 writeFileSync('.dev.vars', `DISCORD_WEBHOOK=http://127.0.0.1:${DISCORD_PORT}/api/webhooks/1/abc\nFC_KEY=${KEY}\nROLE_ID=999\n`
   + `DISCORD_PUBLIC_KEY=${discordPublic}\nDISCORD_GUILD_ID=42\nDISCORD_APP_ID=7\n`
-  + `DISCORD_API=http://127.0.0.1:${DISCORD_PORT}/api/v10\nDISCORD_BOT_TOKEN=bot-de-teste\n`);
+  + `DISCORD_API=http://127.0.0.1:${DISCORD_PORT}/api/v10\nDISCORD_BOT_TOKEN=bot-de-teste\n`
+  + `VAPID_PUBLIC_KEY=${vapidPublic}\nVAPID_PRIVATE_KEY=${vapidPrivate}\nPUSH_LOCAL=1\n`);
 
 async function interaction(payload, sign = true) {
   const body = JSON.stringify(payload);
@@ -499,6 +529,36 @@ try {
   await sleep(3000);
   assert.ok(!calls.slice(altCallsFrom).some((c) => JSON.stringify(c).includes('SubDoAlt')), 'nada do alt vai ao Discord');
   ok('FC de alt fica separada, só do dono e sem Discord');
+
+  // App do celular: código gerado no plugin, token só de leitura, resumo das FCs e push da FC do alt.
+  const appCode = await (await linkPost('app-code', {}, confirmed.token)).json();
+  assert.match(appCode.code, /^FCC-/);
+  assert.equal((await fetch(`${service}/app/`)).headers.get('content-type'), 'text/html; charset=utf-8');
+  assert.equal((await fetch(`${service}/app/sw.js`)).status, 200);
+  const pairApp = (code) => fetch(`${service}/app/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
+  assert.equal((await pairApp('FCC-222222')).status, 404);
+  const paired = await (await pairApp(appCode.code.slice(4).toLowerCase())).json();
+  assert.match(paired.token, /^fca_/);
+  assert.equal((await pairApp(appCode.code)).status, 404, 'o código vale uma vez');
+  assert.equal((await fetch(`${service}/state`, { headers: bearer(paired.token) })).status, 401, 'o token do app não usa as rotas do plugin');
+  assert.equal((await fetch(`${service}/app/overview`, { headers: bearer(confirmed.token) })).status, 401, 'o token do plugin não abre o app');
+  const overview = await (await fetch(`${service}/app/overview`, { headers: bearer(paired.token) })).json();
+  assert.equal(overview.vapidKey, vapidPublic);
+  assert.deepEqual(overview.fcs.map((f) => f.label), ['Maré Alta', 'FC 77']);
+  assert.equal(overview.fcs[0].subs.find((s) => s.name === 'Tubarao')?.returnTime, sub.returnTime);
+  assert.equal(overview.fcs[1].subs[0].name, 'SubDoAlt');
+  const subscription = { endpoint: `http://127.0.0.1:${DISCORD_PORT}/push/celular`, keys: { p256dh: phone.getPublicKey().toString('base64url'), auth: phoneAuth.toString('base64url') } };
+  assert.equal((await fetch(`${service}/app/push`, { method: 'POST', headers: bearer(paired.token), body: JSON.stringify({ subscription: { ...subscription, endpoint: 'http://outro.example/x' } }) })).status, 400);
+  assert.equal((await (await fetch(`${service}/app/push`, { method: 'POST', headers: bearer(paired.token), body: JSON.stringify({ subscription }) })).json()).fcs, 2);
+  const back = { ...altSub, slot: 1, name: 'VoltaJa', returnTime: Math.floor(Date.now() / 1000) + 3 };
+  assert.equal((await fetch(altUrl('update'), { method: 'POST', headers: bearer(confirmed.token), body: JSON.stringify({ fcId: '77', subs: [back] }) })).status, 200);
+  await waitFor(() => pushes.some((p) => p.message.body.includes('VoltaJa')), 'push do sub do alt');
+  const altPush = pushes.find((p) => p.message.body.includes('VoltaJa'));
+  assert.equal(altPush.message.title, 'FC Companion · FC 77');
+  assert.equal(altPush.encoding, 'aes128gcm');
+  assert.match(altPush.auth, new RegExp(`^vapid t=.+, k=${vapidPublic}$`));
+  assert.ok(!calls.some((c) => JSON.stringify(c).includes('VoltaJa')), 'o aviso do alt não vai ao Discord');
+  ok('app do celular: código, token só de leitura, resumo e push da FC do alt');
 
   // Pedido: quem liga depois do dono fica esperando, e o dono aceita, promove e expulsa pelo plugin.
   assert.equal(confirmed.status, 'member');

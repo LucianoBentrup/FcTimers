@@ -16,6 +16,9 @@ import { langOf } from './texts.js';
 import { DISCORD_API, sendDm, transportFor, transportOf } from './transport.js';
 import { charactersOf } from './link.js';
 import { LEGACY_FC } from './registry.js';
+import { appSummary, pushText } from './app.js';
+import { APP_FILES } from './app-files.js';
+import { isSubscription, pushEnabled, pushGone, sendPush, sha256Hex } from './push.js';
 
 export { Registry } from './registry.js';
 
@@ -26,6 +29,8 @@ const REFUSED = [401, 403, 404];
 const MAX_BODY_BYTES = 256 * 1024;
 const MAX_LOGS = 10;
 const MAX_LOG_NAME = 40;
+// Celulares com notificação por FC.
+const MAX_PUSHES = 20;
 // Viagens de até 1 dia atrás ainda geram aviso de setor novo e de item de market.
 const NOTICE_WINDOW = 86400;
 const UNIVERSALIS = 'https://universalis.app/api/v2';
@@ -224,6 +229,12 @@ async function handleLink(request, env, pathname) {
     return json(result, result.ok ? 200 : result.error === 'too-many' ? 429 : 404);
   }
   if (pathname === '/link/me') return json(await ask(registry, '/me', { token: bearer(request) }));
+  // Código para ligar o app do celular.
+  if (pathname === '/link/app-code') {
+    if (caller.status !== 'member') return json({ error: 'pending' }, 403);
+    const result = await ask(registry, '/app-code', { token: bearer(request) });
+    return json(result, result.error ? 403 : 200);
+  }
   // TESTE: tirar depois da fase de testes.
   if (pathname === '/link/test-request') {
     if (env.TEST_TOOLS !== '1' || caller.fc !== LEGACY_FC || !['owner', 'admin'].includes(caller.role)) return json({ error: 'not found' }, 404);
@@ -235,12 +246,18 @@ async function handleLink(request, env, pathname) {
   }
   if (pathname === '/link/manage') {
     const result = await ask(registry, '/manage', { token: bearer(request), action: body.action, member: body.member });
-    if (result.ok && result.owner) await ask(fcStub(result.fc), '/link/remove', { owner: result.owner });
+    if (result.ok && result.owner) {
+      await ask(fcStub(result.fc), '/link/remove', { owner: result.owner });
+      await clearAltPushes(env, result.owner);
+    }
     return json(result.ok ? { ok: true } : result, result.ok ? 200 : result.error === 'unknown-member' ? 404 : 403);
   }
   if (pathname === '/link/leave') {
     const result = await ask(registry, '/leave', { token: bearer(request) });
-    if (result.ok) await ask(fcStub(result.fc), '/link/remove', { owner: result.owner });
+    if (result.ok) {
+      await ask(fcStub(result.fc), '/link/remove', { owner: result.owner });
+      await clearAltPushes(env, result.owner);
+    }
     return json({ ok: result.ok });
   }
   return json({ error: 'not found' }, 404);
@@ -267,6 +284,77 @@ export function altTarget(param, caller) {
   return { fc: `alt:${caller.owner}:${param}`, gameFcId: param };
 }
 
+// O app do celular. As páginas são abertas; os dados pedem o token do app (fca_...), que só lê.
+async function handleApp(request, env, pathname) {
+  const file = APP_FILES[pathname === '/app' ? '/app/' : pathname];
+  if (request.method === 'GET' && file) {
+    return new Response(file.body, { headers: { 'Content-Type': file.type, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' } });
+  }
+  if (request.method === 'GET' && pathname === '/app') return Response.redirect(new URL('/app/', request.url).toString(), 301);
+
+  const registry = registryOf(env);
+  if (request.method === 'POST' && pathname === '/app/pair') {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ error: 'invalid json' }, 400);
+    }
+    const result = await ask(registry, '/app-pair', { code: body?.code, ip: request.headers.get('CF-Connecting-IP') ?? null });
+    if (result.error) return json({ error: result.error }, result.error === 'too-many' ? 429 : 404);
+    return json(result);
+  }
+
+  const token = bearer(request);
+  const caller = token.startsWith('fca_') ? await ask(registry, '/caller', { token }) : null;
+  if (!caller?.app || caller.status !== 'member') return json({ error: 'unauthorized' }, 401);
+  const fcs = await appFcs(env, caller, token);
+
+  if (request.method === 'GET' && pathname === '/app/overview') {
+    const list = await Promise.all(fcs.map(async (fc) => ({ id: fc.id, label: fc.label, main: fc.main, ...(await ask(fc.stub, '/app/summary', {})) })));
+    return json({ now: nowSeconds(), fcs: list, vapidKey: pushEnabled(env) ? env.VAPID_PUBLIC_KEY : null });
+  }
+  if (request.method === 'POST' && (pathname === '/app/push' || pathname === '/app/unpush')) {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ error: 'invalid json' }, 400);
+    }
+    const remove = pathname === '/app/unpush';
+    if (remove ? typeof body?.endpoint !== 'string' : !isSubscription(body?.subscription, env.PUSH_LOCAL === '1')) return json({ error: 'invalid subscription' }, 400);
+    if (!remove && !pushEnabled(env)) return json({ error: 'push off' }, 404);
+    // Com alts, a notificação diz de qual FC é.
+    for (const fc of fcs) {
+      await ask(fc.stub, '/push', { owner: caller.owner, remove, endpoint: body.endpoint, subscription: body.subscription, label: fcs.length > 1 ? fc.label : null });
+    }
+    return json({ ok: true, fcs: fcs.length });
+  }
+  return json({ error: 'not found' }, 404);
+}
+
+// Quem sai da FC deixa de receber os avisos das FCs dos alts também.
+async function clearAltPushes(env, owner) {
+  const { alts } = await ask(registryOf(env), '/alts', { owner });
+  for (const id of Object.keys(alts ?? {})) {
+    await ask(env.FC_STATE.get(env.FC_STATE.idFromName(`alt:${owner}:${id}`)), '/push/clear', { owner });
+  }
+}
+
+// A FC ligada e as FCs dos alts do dono, na ordem do app.
+async function appFcs(env, caller, token) {
+  const registry = registryOf(env);
+  const stubOf = (name) => env.FC_STATE.get(env.FC_STATE.idFromName(name));
+  const me = await ask(registry, '/me', { token });
+  const { alts } = await ask(registry, '/alts', { owner: caller.owner });
+  const fcs = [{ id: caller.gameFcId ?? 'main', label: me?.fcName ?? 'FC', main: true, stub: stubOf(caller.fc) }];
+  for (const [id, alt] of Object.entries(alts ?? {})) {
+    if (id === String(caller.gameFcId)) continue;
+    fcs.push({ id, label: alt.tag ? `«${alt.tag}»` : `FC ${id.slice(-4)}`, main: false, stub: stubOf(`alt:${caller.owner}:${id}`) });
+  }
+  return fcs;
+}
+
 const cleanFcName = (value) => (typeof value === 'string' ? value.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 40) || null : null);
 
 export default {
@@ -274,6 +362,7 @@ export default {
     const { pathname } = new URL(request.url);
     if (request.method === 'POST' && pathname === '/interactions') return handleInteraction(request, env, ctx);
     if (request.method === 'POST' && pathname.startsWith('/link/')) return handleLink(request, env, pathname);
+    if (pathname === '/app' || pathname.startsWith('/app/')) return handleApp(request, env, pathname);
 
     const caller = await pluginCaller(request, env);
     if (!caller) return json({ error: 'unauthorized' }, 401);
@@ -305,6 +394,16 @@ export default {
           // O objeto da FC responde ao JSON inválido.
         }
         if (fcId != null && String(fcId) !== expected) return json({ ok: true, stored: false, reason: 'other-fc' }, 202);
+      }
+      // FC de alt que recebe dados entra na lista do app do dono.
+      if (alt && pathname === '/update') {
+        let tag = null;
+        try {
+          tag = JSON.parse(text)?.fcTag ?? null;
+        } catch {
+          // Já respondido acima.
+        }
+        await ask(registryOf(env), '/alt', { owner: caller.owner, gameFcId: alt.gameFcId, tag });
       }
       // Quem mandou vem do token, nunca do pedido: o log de um membro não sobrescreve o de outro.
       const headers = new Headers(request.headers);
@@ -339,6 +438,12 @@ export class FcState extends DurableObject {
       case 'POST /link/account': return this.handleLinkAccount(request);
       case 'POST /link/remove': return this.handleLinkRemove(request);
       case 'GET /state': return this.handleState();
+      case 'POST /app/summary': return this.handleAppSummary();
+      case 'POST /push': return this.handlePush(request);
+      case 'POST /push/clear': {
+        await this.removePushes((await request.json()).owner);
+        return json({ ok: true });
+      }
       case 'GET /logs': return this.handleLogs();
       default: return this.handleHistory(request);
     }
@@ -370,6 +475,45 @@ export class FcState extends DurableObject {
   async handleLogs() {
     const logs = [...(await this.ctx.storage.list({ prefix: 'log:' })).values()].sort((a, b) => b.uploadedAt - a.uploadedAt);
     return json({ logs });
+  }
+
+  async handleAppSummary() {
+    const state = (await this.ctx.storage.get('state')) ?? newState();
+    return json(appSummary(state, nowSeconds()));
+  }
+
+  // Inscrição de notificação de um celular, guardada na FC que avisa. Sai junto com o dono.
+  async handlePush(request) {
+    const { owner, remove, endpoint, subscription, label } = await request.json();
+    const target = remove ? endpoint : subscription.endpoint;
+    const key = `push:${await sha256Hex(target)}`;
+    if (remove) {
+      await this.ctx.storage.delete(key);
+      return json({ ok: true });
+    }
+    const pushes = await this.ctx.storage.list({ prefix: 'push:' });
+    if (!pushes.has(key) && pushes.size >= MAX_PUSHES) return json({ error: 'too-many' });
+    await this.ctx.storage.put(key, { owner, subscription, label: typeof label === 'string' ? label.slice(0, 40) : null });
+    // Avisos que já estavam na fila saem no próximo alarme.
+    const soon = Date.now() + DEBOUNCE_MS;
+    const alarm = await this.ctx.storage.getAlarm();
+    if (alarm === null || alarm > soon) await this.ctx.storage.setAlarm(soon);
+    return json({ ok: true });
+  }
+
+  async removePushes(owner) {
+    const pushes = await this.ctx.storage.list({ prefix: 'push:' });
+    const mine = [...pushes].filter(([, value]) => value.owner === owner).map(([key]) => key);
+    if (mine.length > 0) await this.ctx.storage.delete(mine);
+  }
+
+  // Cada aviso vai a todos os celulares inscritos nesta FC. Sem nova tentativa: o push é o extra do Discord.
+  async pushAlert(alert, pushes) {
+    for (const [key, push] of pushes) {
+      const status = await sendPush(this.env, push.subscription, pushText(alert, push.label));
+      if (pushGone(status)) await this.ctx.storage.delete(key);
+      else if (status && (status < 200 || status >= 300)) console.error(`Serviço de push respondeu ${status}`);
+    }
   }
 
   // Leitura para o plugin: estado atual e viagens dos últimos dias.
@@ -535,22 +679,28 @@ export class FcState extends DurableObject {
   async sendAlerts(now) {
     const state = (await this.ctx.storage.get('state')) ?? newState();
     const transport = transportOf('alerts', state.settings, this.env, this.legacy);
-    if (!transport) return null;
+    // FC sem Discord (a de um alt) avisa só pelo celular.
+    const pushes = pushEnabled(this.env) ? [...(await this.ctx.storage.list({ prefix: 'push:' }))] : [];
+    if (!transport && pushes.length === 0) return null;
     for (const alert of pendingAlerts(state, now)) {
-      const response = await transport.create(alertPayload(alert, this.roleId));
-      if (response.retryAt) return response.retryAt;
-      const refused = REFUSED.includes(response.status);
-      if (!response.ok) {
-        console.error(`Discord respondeu ${response.status} ao avisar (${transport.via}): ${response.error}`);
-        // Aviso recusado é pulado: não segura os outros. Erro do Discord (5xx) tenta de novo.
-        if (!refused) return Date.now() + RETRY_MS;
+      let response = { ok: false };
+      if (transport) {
+        response = await transport.create(alertPayload(alert, this.roleId));
+        if (response.retryAt) return response.retryAt;
+        const refused = REFUSED.includes(response.status);
+        if (!response.ok) {
+          console.error(`Discord respondeu ${response.status} ao avisar (${transport.via}): ${response.error}`);
+          // Aviso recusado é pulado: não segura os outros. Erro do Discord (5xx) tenta de novo.
+          if (!refused) return Date.now() + RETRY_MS;
+        }
+        await this.channelStatus(transport.via, response);
       }
-      await this.channelStatus(transport.via, response);
+      await this.pushAlert(alert, pushes);
 
       // O estado pode ter mudado durante o envio. Marca só o que entrou neste aviso.
       const latest = (await this.ctx.storage.get('state')) ?? newState();
       markSent(latest, alert);
-      if (response.ok) latest.alerts = [...(latest.alerts ?? []), { id: response.id, deleteAt: alertDeleteAt(now), kind: alert.kind, via: transport.via }];
+      if (transport && response.ok) latest.alerts = [...(latest.alerts ?? []), { id: response.id, deleteAt: alertDeleteAt(now), kind: alert.kind, via: transport.via }];
       await this.ctx.storage.put('state', latest);
     }
     return null;

@@ -35,10 +35,10 @@ export function normalizeCode(value) {
 export const isCode = (value) => new RegExp(`^${CODE_PREFIX}[${CODE_ALPHABET}]{${CODE_LENGTH}}$`).test(value);
 
 // O token que o plugin guarda no lugar da chave da FC. Só o hash fica no serviço.
-export function newToken() {
+export function newToken(prefix = 'fco_') {
   const bytes = new Uint8Array(24);
   crypto.getRandomValues(bytes);
-  return `fco_${[...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+  return `${prefix}${[...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
 export async function sha256(value) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));

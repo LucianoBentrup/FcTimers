@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121a25">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>FC Companion</title>
+<link rel="manifest" href="/app/manifest.webmanifest">
+<link rel="icon" href="/app/icon.svg">
+<link rel="apple-touch-icon" href="/app/icon.svg">
+<style>
+  :root {
+    --bg: #0b1119; --panel: #121a25; --card: #18222f; --raised: #1f2b3a; --line: #2a3747;
+    --ink: #e4ebf2; --muted: #8796a8; --accent: #3cc4c4; --deep: #12464b;
+    --good: #6fcf8a; --soon: #d8b06a; --bad: #ef6b6b; --sky: #74a9ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { padding: env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 16px); }
+  header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 14px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { flex: 1; margin: 0; font-size: 17px; font-weight: 600; }
+  header small { color: var(--muted); font-size: 12px; }
+  main { max-width: 640px; margin: 0 auto; padding: 12px; display: grid; gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  .card h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .card h2 .tag { color: var(--muted); font-weight: 400; }
+  .row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
+  .row:first-of-type { border-top: 0; }
+  .row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .when { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .section { margin-top: 10px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .good { color: var(--good); } .soon { color: var(--soon); } .bad { color: var(--bad); } .muted { color: var(--muted); }
+  .next { border-color: var(--deep); background: linear-gradient(180deg, #14303a, var(--card)); }
+  .next .row .name { font-weight: 600; }
+  .who { color: var(--muted); font-size: 12px; }
+  button, input { font: inherit; }
+  button { border: 0; border-radius: 10px; padding: 10px 14px; background: var(--raised); color: var(--ink); }
+  button.primary { background: var(--accent); color: #062126; font-weight: 600; }
+  button.icon { padding: 8px 10px; background: transparent; color: var(--muted); }
+  input { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: #0d141d; color: var(--ink); letter-spacing: .2em; text-transform: uppercase; text-align: center; font-size: 20px; }
+  .pair { display: grid; gap: 12px; margin-top: 18vh; text-align: center; }
+  .pair p { margin: 0; color: var(--muted); }
+  .error { color: var(--bad); min-height: 1.4em; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>FC Companion</h1>
+  <small id="updated"></small>
+  <button class="icon hidden" id="bell" aria-label="Notificações">🔔</button>
+  <button class="icon hidden" id="menu" aria-label="Mais">⋯</button>
+</header>
+<main id="app"></main>
+
+<template id="pair">
+  <div class="pair">
+    <p data-t="pairHint"></p>
+    <input id="code" autocomplete="one-time-code" maxlength="12" placeholder="FCC-XXXXXX">
+    <button class="primary" id="go" data-t="pairButton"></button>
+    <div class="error" id="error"></div>
+  </div>
+</template>
+
+<script>
+'use strict';
+const en = !navigator.language.toLowerCase().startsWith('pt');
+const T = {
+  pairHint: en ? 'In the plugin: Settings › Link my phone.' : 'No plugin: Configurações › Ligar o celular.',
+  pairButton: en ? 'Connect' : 'Ligar',
+  badCode: en ? 'Unknown or expired code.' : 'Código inválido ou vencido.',
+  tooMany: en ? 'Too many tries. Wait a bit.' : 'Tentativas demais. Espere um pouco.',
+  offline: en ? 'No connection' : 'Sem conexão',
+  next: en ? 'Next login' : 'Próximo login',
+  subs: en ? 'Submarines' : 'Submarinos',
+  airships: en ? 'Airships' : 'Airships',
+  garden: en ? 'Garden' : 'Plantação',
+  wheels: en ? 'Wheels' : 'Rodas',
+  supplies: en ? 'Supplies' : 'Estoque',
+  house: en ? 'House' : 'Casa',
+  ready: en ? 'ready' : 'pronto',
+  idle: en ? 'idle' : 'parado',
+  waiting: (n) => (en ? `${n} waiting` : `${n} esperando`),
+  noSubs: en ? 'No submarines yet.' : 'Nenhum submarino ainda.',
+  water: en ? 'water' : 'regar',
+  harvest: en ? 'harvest' : 'colher',
+  dies: en ? 'dies' : 'morre',
+  tanks: en ? 'tanks' : 'tanques',
+  kits: en ? 'kits' : 'kits',
+  until: en ? 'until' : 'até',
+  visited: (t) => (en ? `visited ${t} ago` : `visita há ${t}`),
+  demolish: (t) => (en ? `demolished in ${t}` : `derrubada em ${t}`),
+  pushOn: en ? 'Notifications on' : 'Notificações ligadas',
+  pushOff: en ? 'Turn on notifications?' : 'Ligar as notificações?',
+  pushDenied: en ? 'Notifications are blocked in the browser settings.' : 'As notificações estão bloqueadas nas configurações do navegador.',
+  pushIos: en ? 'On iPhone: Share › Add to Home Screen, then open from there.' : 'No iPhone: Compartilhar › Adicionar à Tela de Início e abrir por lá.',
+  unpair: en ? 'Disconnect this phone?' : 'Desligar este celular?',
+};
+
+const $ = (id) => document.getElementById(id);
+const app = $('app');
+let token = localStorage.getItem('fcc-token');
+let data = null;
+let fetchedAt = 0;
+
+const now = () => (data ? data.now + Math.floor((Date.now() - fetchedAt) / 1000) : Math.floor(Date.now() / 1000));
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function span(seconds) {
+  const s = Math.max(0, seconds);
+  const d = Math.floor(s / 86400); const h = Math.floor((s % 86400) / 3600); const m = Math.floor((s % 3600) / 60);
+  if (d > 0) return `${d}d ${h}h`;
+  if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`;
+  return `${m}m`;
+}
+const clock = (unix) => new Date(unix * 1000).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+const day = (unix) => new Date(unix * 1000).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit' });
+
+// Volta de sub, rega etc.: verde quando já deu, âmbar na última hora.
+function when(at, word) {
+  if (!at) return `<span class="when muted">${T.idle}</span>`;
+  const left = at - now();
+  const cls = left <= 0 ? 'good' : left < 3600 ? 'soon' : '';
+  const text = left <= 0 ? (word ?? T.ready) : span(left);
+  return `<span class="when ${cls}" title="${esc(clock(at))}">${text}</span>`;
+}
+
+const row = (name, right) => `<div class="row"><span class="name">${esc(name)}</span>${right}</div>`;
+
+// Mesma regra da aba Minhas FCs: sub esperando há mais tempo primeiro, depois a próxima volta.
+function loginOrder(fcs) {
+  const t = now();
+  return fcs.map((fc) => {
+    const times = fc.subs.map((s) => s.returnTime).filter((r) => r > 0);
+    const ready = times.filter((r) => r <= t);
+    const later = times.filter((r) => r > t);
+    return { fc, ready: ready.length, total: fc.subs.length, first: ready.length ? Math.min(...ready) : 0, next: later.length ? Math.min(...later) : 0 };
+  }).sort((a, b) => {
+    const rank = (s) => (s.ready > 0 ? 0 : s.next > 0 ? 1 : 2);
+    return rank(a) - rank(b) || (a.ready > 0 ? a.first - b.first : a.next - b.next) || a.fc.label.localeCompare(b.fc.label);
+  });
+}
+
+function fcCard(fc) {
+  const t = now();
+  let html = `<div class="card"><h2>${esc(fc.label)}</h2>`;
+  html += fc.subs.length ? fc.subs.map((s) => row(s.name, when(s.returnTime))).join('') : `<div class="muted">${T.noSubs}</div>`;
+  if (fc.airships.length) html += `<div class="section">${T.airships}</div>` + fc.airships.map((s) => row(s.name, when(s.returnTime))).join('');
+  if (fc.plots.length) {
+    html += `<div class="section">${T.garden}</div>`;
+    html += fc.plots.map((p) => {
+      const harvest = p.readyAt > 0 && p.readyAt <= t;
+      const dying = p.dieAt > t && p.dieAt - t < 12 * 3600;
+      const right = harvest ? `<span class="when good">${T.harvest}</span>`
+        : dying ? `<span class="when bad">${T.dies} ${span(p.dieAt - t)}</span>` : when(p.nextWaterAt, T.water);
+      return row(p.name ?? T.garden, right);
+    }).join('');
+  }
+  if (fc.wheels.length) html += `<div class="section">${T.wheels}</div>` + fc.wheels.map((w) => row(w.name, when(w.readyTime))).join('');
+  if (fc.supplies) {
+    const s = fc.supplies;
+    const cls = (until) => (until && until - t < 7 * 86400 ? 'soon' : 'muted');
+    html += `<div class="section">${T.supplies}</div>`;
+    html += row(`${s.tanks.toLocaleString()} ${T.tanks}`, s.tanksUntil ? `<span class="when ${cls(s.tanksUntil)}">${T.until} ${day(s.tanksUntil)}</span>` : '');
+    html += row(`${s.kits.toLocaleString()} ${T.kits}`, s.kitsUntil ? `<span class="when ${cls(s.kitsUntil)}">${T.until} ${day(s.kitsUntil)}</span>` : '');
+  }
+  if (fc.house) {
+    const ago = t - fc.house.visitedAt;
+    const cls = ago >= 30 * 86400 ? 'bad' : ago >= 7 * 86400 ? 'soon' : 'muted';
+    html += `<div class="section">${T.house}</div>`;
+    html += row(T.visited(span(ago)), ago >= 7 * 86400 ? `<span class="when ${cls}">${T.demolish(span(fc.house.demolishAt - t))}</span>` : '');
+  }
+  return html + '</div>';
+}
+
+function render() {
+  if (!data) return;
+  const order = loginOrder(data.fcs);
+  let html = '';
+  if (data.fcs.length > 1) {
+    html += `<div class="card next"><h2>${T.next}</h2>`;
+    html += order.map((s) => row(s.fc.label, s.ready > 0 ? `<span class="when good">${T.waiting(s.ready)}</span>` : s.next ? when(s.next) : '<span class="when muted">–</span>')).join('');
+    html += '</div>';
+  }
+  html += order.map((s) => fcCard(s.fc)).join('');
+  app.innerHTML = html;
+  $('updated').textContent = new Date(fetchedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+}
+
+async function api(path, options = {}) {
+  const response = await fetch(path, { ...options, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+  if (response.status === 401) {
+    localStorage.removeItem('fcc-token');
+    token = null;
+    showPair();
+    throw new Error('unauthorized');
+  }
+  return response;
+}
+
+async function refresh() {
+  if (!token) return;
+  try {
+    const response = await api('/app/overview');
+    if (!response.ok) throw new Error(String(response.status));
+    data = await response.json();
+    fetchedAt = Date.now();
+    render();
+    await syncPush(false);
+  } catch (error) {
+    if (error.message !== 'unauthorized') $('updated').textContent = T.offline;
+  }
+}
+
+function showPair() {
+  ['bell', 'menu'].forEach((id) => $(id).classList.add('hidden'));
+  app.replaceChildren($('pair').content.cloneNode(true));
+  app.querySelectorAll('[data-t]').forEach((el) => { el.textContent = T[el.dataset.t]; });
+  const code = $('code');
+  const pair = async () => {
+    $('error').textContent = '';
+    const response = await fetch('/app/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: code.value }) });
+    if (!response.ok) {
+      $('error').textContent = response.status === 429 ? T.tooMany : T.badCode;
+      return;
+    }
+    token = (await response.json()).token;
+    localStorage.setItem('fcc-token', token);
+    start();
+  };
+  $('go').onclick = pair;
+  code.onkeydown = (e) => { if (e.key === 'Enter') pair(); };
+  code.focus();
+}
+
+// ---------- notificações ----------
+
+const keyBytes = (b64) => Uint8Array.from(atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (b64.length % 4)) % 4)), (c) => c.charCodeAt(0));
+const canPush = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+
+// Reenvia a inscrição a cada abertura: uma FC de alt nova passa a avisar também.
+async function syncPush(ask) {
+  const bell = $('bell');
+  if (!data?.vapidKey) { bell.classList.add('hidden'); return; }
+  bell.classList.remove('hidden');
+  if (!canPush()) {
+    if (ask) alert(ios && !standalone ? T.pushIos : T.pushDenied);
+    return;
+  }
+  const registration = await navigator.serviceWorker.ready;
+  let subscription = await registration.pushManager.getSubscription();
+  bell.style.color = subscription && Notification.permission === 'granted' ? 'var(--accent)' : '';
+  if (!subscription && !ask) return;
+  if (!subscription) {
+    if (Notification.permission === 'denied') { alert(T.pushDenied); return; }
+    if ((await Notification.requestPermission()) !== 'granted') return;
+    subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(data.vapidKey) });
+  } else if (ask) {
+    alert(T.pushOn);
+  }
+  await api('/app/push', { method: 'POST', body: JSON.stringify({ subscription: subscription.toJSON() }) });
+  bell.style.color = 'var(--accent)';
+}
+
+$('bell').onclick = () => syncPush(true).catch(() => {});
+$('menu').onclick = async () => {
+  if (!confirm(T.unpair)) return;
+  try {
+    const registration = await navigator.serviceWorker?.ready;
+    const subscription = await registration?.pushManager?.getSubscription();
+    if (subscription) {
+      await api('/app/unpush', { method: 'POST', body: JSON.stringify({ endpoint: subscription.endpoint }) });
+      await subscription.unsubscribe();
+    }
+  } catch {
+    // Desliga mesmo sem rede.
+  }
+  localStorage.removeItem('fcc-token');
+  token = null;
+  data = null;
+  showPair();
+};
+
+function start() {
+  ['menu'].forEach((id) => $(id).classList.remove('hidden'));
+  app.innerHTML = '';
+  refresh();
+}
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/app/sw.js', { scope: '/app/' });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 60000);
+setInterval(render, 15000);
+if (token) start(); else showPair();
+</script>
+</body>
+</html>

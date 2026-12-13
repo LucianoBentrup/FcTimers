@@ -12,6 +12,7 @@ TEST_TOOLS = "1"
 DISCORD_GUILD_ID = "1128490333819392112"
 
 # Segredos (wrangler secret put): FC_KEY, DISCORD_WEBHOOK e, para o bot, DISCORD_BOT_TOKEN.
+# Push do app do celular: VAPID_PRIVATE_KEY (segredo) e VAPID_PUBLIC_KEY (aqui em [vars]), gerados com node tools/vapid.mjs.
 
 [[durable_objects.bindings]]
 name = "FC_STATE"

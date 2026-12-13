@@ -18,6 +18,7 @@ Portuguese). Rules for every entry:
 - **My FCs:** every alt FC on this PC, with its own subs and supplies.
 - **Login order:** which alt to log next, by who's waiting longest.
 - **Alts:** alt FCs sync to a private space, never the FC's Discord.
+- **Phone app:** every FC on your phone, with notifications. Settings › Link my phone.
 
 ### Changed
 - **Performance:** lighter workshop reading and fewer config writes.

@@ -200,6 +200,20 @@ public sealed class ConfigWindow : ThemedWindow
                     }
                 }
 
+                // App do celular: código de 10 minutos, digitado no app.
+                if (link.PhoneCode is { } phone && DateTime.UtcNow < link.PhoneCodeUntil)
+                {
+                    ImGui.TextColored(UiKit.Accent, L.PhoneCode(phone));
+                    ImGui.TextColored(UiKit.Muted, link.AppUrl);
+                    ImGui.SameLine();
+                    if (ImGui.SmallButton(L.Copy))
+                        ImGui.SetClipboardText(link.AppUrl);
+                }
+                else if (ImGui.Button(L.PhoneLink))
+                {
+                    link.PhoneCodeNow();
+                }
+
                 // Desligar pede dois cliques, porque o token deixa de valer na hora.
                 if (ImGui.Button(leaveArmed ? L.LinkLeaveSure : L.LinkLeave))
                 {

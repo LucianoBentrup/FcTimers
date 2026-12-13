@@ -331,6 +331,7 @@ export const InteractMethods = {
     const state = await this.state();
     removeOwner(state, owner);
     await this.ctx.storage.put('state', state);
+    await this.removePushes(owner);
     return json({ ok: true });
   },
 

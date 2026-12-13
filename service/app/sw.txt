@@ -1,0 +1,30 @@
+// Service worker do app: mostra o aviso que chega e abre o app no toque.
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+
+self.addEventListener('push', (event) => {
+  let message = { title: 'FC Companion', body: '' };
+  try {
+    message = event.data ? event.data.json() : message;
+  } catch {
+    message.body = event.data ? event.data.text() : '';
+  }
+  event.waitUntil(self.registration.showNotification(message.title, {
+    body: message.body,
+    tag: message.tag,
+    renotify: Boolean(message.tag),
+    icon: '/app/icon.svg',
+    badge: '/app/icon.svg',
+    data: { url: '/app/' },
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const app = open.find((c) => new URL(c.url).pathname.startsWith('/app'));
+    if (app) return app.focus();
+    return self.clients.openWindow('/app/');
+  })());
+});
