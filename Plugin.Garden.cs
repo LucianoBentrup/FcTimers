@@ -51,13 +51,14 @@ public sealed partial class Plugin
         return (key, name.Length > 0 ? name : "Canteiro", indoor);
     }
 
+    // O objeto selecionado é da casa de quem está logado: com um alt, o campo vai para a FC dele.
     public void AddField(string key, string name, bool indoor)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        if (!Config.Plots.TryGetValue(key, out var plot))
+        if (!Data.Plots.TryGetValue(key, out var plot))
         {
             plot = new PlotRecord();
-            Config.Plots[key] = plot;
+            Data.Plots[key] = plot;
         }
 
         plot.Name = name;
@@ -65,7 +66,7 @@ public sealed partial class Plugin
         plot.NamedAt = now;
         ApplyPendingLink(key, plot);
         SaveConfig();
-        Sync.ReportPlotName(key, name, indoor, now);
+        CurrentSync.ReportPlotName(key, name, indoor, now);
         Diagnostics.Write($"Campo cadastrado: {name} ({(indoor ? "dentro de casa" : "fora")}, chave {key})");
         QueueLogUpload();
     }

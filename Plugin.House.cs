@@ -100,9 +100,10 @@ public sealed partial class Plugin
     public string? CurrentHouse => lastIndoorHouse;
 
     // Botão do card da casa: marca a casa onde o personagem está como a casa da FC.
+    // Alt logado é de outra FC pelo ID: marcar a casa dele trocaria a FC do painel pela do alt.
     public void MarkCurrentHouse()
     {
-        if (lastIndoorHouse is not { } house || house == Config.FcHouse)
+        if (altData != null || lastIndoorHouse is not { } house || house == Config.FcHouse)
             return;
 
         Config.FcHouse = house;

@@ -14,7 +14,8 @@ e é o que a janela de novidades mostra quando o plugin está em português. Reg
 - **Minhas FCs:** cada FC de alt deste PC, com subs e estoque próprios.
 - **Ordem de login:** qual alt logar agora, pelo que espera há mais tempo.
 - **Alts:** FCs dos alts sincronizam num espaço privado, nunca no Discord.
-- **App no celular:** todas as FCs no celular, com notificações. QR em Configurações › App no celular ou no /fcc › Eventos.
+- **App no celular:** todas as FCs no celular, com notificações.
+- **QR code:** Configurações › App no celular ou /fcc › Eventos abre o app.
 
 ### Changed
 - **Desempenho:** leitura da oficina mais leve e menos gravações da config.

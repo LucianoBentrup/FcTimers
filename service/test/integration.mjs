@@ -526,6 +526,9 @@ try {
   assert.equal((await fetch(altUrl('state'), { headers: auth })).status, 403, 'a chave antiga não separa alts');
   assert.equal((await fetch(altUrl('state', 'x1'), { headers: bearer(confirmed.token) })).status, 400);
   assert.equal((await fetch(altUrl('repost'), { method: 'POST', headers: bearer(confirmed.token) })).status, 404);
+  // Volta sem ninguém inscrito: conta como avisado, e o celular que se inscreve depois não recebe.
+  const old = { ...altSub, slot: 2, name: 'Velho', returnTime: Math.floor(Date.now() / 1000) + 1 };
+  assert.equal((await fetch(altUrl('update'), { method: 'POST', headers: bearer(confirmed.token), body: JSON.stringify({ fcId: '77', subs: [old] }) })).status, 200);
   await sleep(3000);
   assert.ok(!calls.slice(altCallsFrom).some((c) => JSON.stringify(c).includes('SubDoAlt')), 'nada do alt vai ao Discord');
   ok('FC de alt fica separada, só do dono e sem Discord');
@@ -561,6 +564,7 @@ try {
   assert.equal((await fetch(altUrl('update'), { method: 'POST', headers: bearer(confirmed.token), body: JSON.stringify({ fcId: '77', subs: [back] }) })).status, 200);
   await waitFor(() => pushes.some((p) => p.message.body.includes('VoltaJa')), 'push do sub do alt');
   const altPush = pushes.find((p) => p.message.body.includes('VoltaJa'));
+  assert.ok(!pushes.some((p) => p.message.body.includes('Velho')), 'aviso de antes da inscrição não chega');
   assert.equal(altPush.message.title, 'FC Companion · FC 77');
   assert.equal(altPush.encoding, 'aes128gcm');
   assert.match(altPush.auth, new RegExp(`^vapid t=.+, k=${vapidPublic}$`));

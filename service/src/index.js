@@ -692,7 +692,15 @@ export class FcState extends DurableObject {
     const transport = transportOf('alerts', state.settings, this.env, this.legacy);
     // FC sem Discord (a de um alt) avisa só pelo celular.
     const pushes = pushEnabled(this.env) ? [...(await this.ctx.storage.list({ prefix: 'push:' }))] : [];
-    if (!transport && pushes.length === 0) return null;
+    // Sem ninguém para avisar, o aviso conta como dado: um celular que se inscreve depois não recebe avisos velhos.
+    if (!transport && pushes.length === 0) {
+      const pending = pendingAlerts(state, now);
+      if (pending.length === 0) return null;
+      const latest = (await this.ctx.storage.get('state')) ?? newState();
+      for (const alert of pending) markSent(latest, alert);
+      await this.ctx.storage.put('state', latest);
+      return null;
+    }
     for (const alert of pendingAlerts(state, now)) {
       let response = { ok: false };
       if (transport) {

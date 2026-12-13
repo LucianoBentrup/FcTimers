@@ -105,6 +105,7 @@ const app = $('app');
 let token = localStorage.getItem('fcc-token');
 let data = null;
 let fetchedAt = 0;
+let pushSynced = false;
 
 const now = () => (data ? data.now + Math.floor((Date.now() - fetchedAt) / 1000) : Math.floor(Date.now() / 1000));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -209,7 +210,10 @@ async function refresh() {
     data = await response.json();
     fetchedAt = Date.now();
     render();
-    await syncPush(false);
+    if (!pushSynced) {
+      pushSynced = true;
+      await syncPush(false);
+    }
   } catch (error) {
     if (error.message !== 'unauthorized') $('updated').textContent = T.offline;
   }

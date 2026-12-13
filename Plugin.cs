@@ -273,10 +273,12 @@ public sealed partial class Plugin : IDalamudPlugin
         if (autoLogAt != DateTime.MaxValue && Diagnostics.Written != uploadedLines && CanSendLog)
         {
             Diagnostics.Write("Enviando o log ao serviço (automático, plugin fechando)");
-            Sync.SendLogNow(CurrentCharacterName(), LogText(), TimeSpan.FromSeconds(3));
+            CurrentSync.SendLogNow(CurrentCharacterName(), LogText(), TimeSpan.FromSeconds(3));
         }
 
         Sync.Dispose();
+        foreach (var sync in altSyncs.Values)
+            sync.Dispose();
     }
 
     // Gravar serializa a config inteira na thread do jogo: as mudanças são juntadas e gravadas no máximo a cada 2 segundos.
@@ -587,7 +589,7 @@ public sealed partial class Plugin : IDalamudPlugin
         // Só pelo ID: a tag sozinha pode coincidir, e sem ID não dá para saber qual FC é.
         altData = null;
         altId = 0;
-        if (character.Enabled && !TestOtherFc && character.FcId != 0 && other == true)
+        if (character.Enabled && !TestOtherFc && FcIdentity.AltFcId(character, Config) != 0)
         {
             if (!Config.Alts.TryGetValue(character.FcId, out var alt))
             {

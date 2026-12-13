@@ -333,7 +333,7 @@ public class MainWindow : ThemedWindow
     // Dentro de uma casa que não é a da FC, deixa marcar essa casa sem precisar abrir a oficina.
     private void HouseMarkButton()
     {
-        if (plugin.CurrentHouse is not { } current || current == plugin.Config.FcHouse)
+        if (plugin.CurrentCharacterAlt || plugin.CurrentHouse is not { } current || current == plugin.Config.FcHouse)
             return;
 
         if (ImGui.SmallButton(L.HouseMark))
@@ -875,7 +875,7 @@ public class MainWindow : ThemedWindow
         }
 
         var target = plugin.FieldTarget();
-        var exists = target is { } t && config.Plots.ContainsKey(t.Key);
+        var exists = target is { } t && plugin.Data.Plots.ContainsKey(t.Key);
         using (ImRaii.Disabled(target == null || exists))
         {
             if (ImGuiComponents.IconButton(FontAwesomeIcon.Plus) && target is { } chosen)

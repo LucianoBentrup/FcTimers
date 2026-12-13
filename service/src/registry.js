@@ -204,7 +204,7 @@ export class Registry extends DurableObject {
   // Lista da aba FC: qualquer membro aceito vê; só dono e admins mexem (manage).
   async members(token) {
     const caller = await this.caller(token);
-    if (!caller) return { error: 'unauthorized' };
+    if (!caller || caller.app) return { error: 'unauthorized' };
     if (caller.status !== 'member') return { error: 'forbidden' };
     const self = await memberId(caller.owner);
     const list = (await this.memberList(caller.fc)).map((m) => ({
@@ -218,7 +218,8 @@ export class Registry extends DurableObject {
   // accept, reject, kick, promote, demote. Admin aceita, recusa e expulsa membro comum; só o dono mexe em admins.
   async manage({ token, action, member }) {
     const caller = await this.caller(token);
-    if (!caller) return { error: 'unauthorized' };
+    // O token do celular só lê: nunca gerencia membros.
+    if (!caller || caller.app) return { error: 'unauthorized' };
     if (!MANAGERS.includes(caller.role) || caller.status !== 'member') return { error: 'forbidden' };
     const key = `member:${caller.fc}:${member}`;
     const target = typeof member === 'string' ? await this.ctx.storage.get(key) : null;
@@ -263,8 +264,12 @@ export class Registry extends DurableObject {
   async appCode(token) {
     const caller = await this.caller(token);
     if (!caller?.owner || caller.app || caller.status !== 'member') return { error: 'unauthorized' };
+    // Códigos vencidos e não usados saem aqui, para não acumular.
+    const now = nowSeconds();
+    const stale = [...(await this.ctx.storage.list({ prefix: 'appcode:' }))].filter(([, v]) => v.expiresAt < now).map(([k]) => k);
+    if (stale.length > 0) await this.ctx.storage.delete(stale);
     const code = newCode();
-    const expiresAt = nowSeconds() + APP_CODE_TTL;
+    const expiresAt = now + APP_CODE_TTL;
     await this.ctx.storage.put(`appcode:${code}`, { fc: caller.fc, owner: caller.owner, gameFcId: caller.gameFcId ?? null, expiresAt });
     return { code, expiresAt };
   }
@@ -283,7 +288,11 @@ export class Registry extends DurableObject {
     const token = newToken('fca_');
     const hash = await sha256(token);
     const appsKey = `apps:${entry.fc}:${entry.owner}`;
-    const apps = ((await this.ctx.storage.get(appsKey)) ?? []).slice(-(MAX_APPS - 1));
+    // Passando do limite, o celular ligado há mais tempo cai.
+    const known = (await this.ctx.storage.get(appsKey)) ?? [];
+    const apps = known.slice(-(MAX_APPS - 1));
+    const dropped = known.slice(0, known.length - apps.length).map((h) => `token:${h}`);
+    if (dropped.length > 0) await this.ctx.storage.delete(dropped);
     const record = (await this.ctx.storage.get(`fc:${entry.fc}`)) ?? {};
     await this.ctx.storage.delete(key);
     await this.ctx.storage.put({
@@ -319,7 +328,7 @@ export class Registry extends DurableObject {
   // O dono desliga o plugin desta FC: o token para de valer.
   async leave(token) {
     const entry = await this.token(token);
-    if (!entry) return { ok: false };
+    if (!entry || entry.app) return { ok: false };
     // Os celulares ligados por este dono caem junto.
     const appsKey = `apps:${entry.fc}:${entry.owner}`;
     const apps = ((await this.ctx.storage.get(appsKey)) ?? []).map((hash) => `token:${hash}`);
