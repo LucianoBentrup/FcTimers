@@ -141,7 +141,10 @@ public sealed class FcLink(Configuration config, Action save, Action<string> log
     // Código para o app do celular, que vale 10 minutos. O app abre em {ServiceUrl}/app.
     public string? PhoneCode { get; private set; }
     public DateTime PhoneCodeUntil { get; private set; }
-    public string AppUrl => $"{ServiceUrl}/app";
+    public string AppUrl => $"{ServiceUrl}/app/";
+
+    // QR que o serviço monta com o link do app e o código: uma linha por fileira, '1' escuro.
+    public IReadOnlyList<string> PhoneQr { get; private set; } = [];
 
     public void PhoneCodeNow() => Run(async () =>
     {
@@ -149,6 +152,7 @@ public sealed class FcLink(Configuration config, Action save, Action<string> log
         if (status == HttpStatusCode.OK && reply?.Code is { } code)
         {
             PhoneCode = code;
+            PhoneQr = reply.Qr ?? [];
             PhoneCodeUntil = DateTime.UtcNow.AddSeconds(Math.Max(0, reply.ExpiresAt - DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
             log("Código do app do celular gerado");
             return;
@@ -296,7 +300,7 @@ public sealed class FcLink(Configuration config, Action save, Action<string> log
         });
     }
 
-    private sealed record PhoneReply(string? Code, long ExpiresAt, string? Error);
+    private sealed record PhoneReply(string? Code, long ExpiresAt, List<string>? Qr, string? Error);
 
     private async Task<(HttpStatusCode Status, T? Reply)> Post<T>(string path, object body, string? token = null)
     {

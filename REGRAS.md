@@ -126,7 +126,8 @@
 
 ## App no celular
 - Abre em <serviço>/app e instala pela tela inicial (no iPhone, as notificações só funcionam depois de adicionar à Tela de Início).
-- Ligar: no plugin ligado por código, Configurações › Ligar o celular gera um código que vale 10 minutos e uma vez. No app, o código vira um token só de leitura (fca_), que não usa as rotas do plugin. Até 5 celulares por pessoa; sair da FC ou ser removido desliga todos.
+- Ligar: no plugin ligado por código, Configurações › App no celular mostra um QR com o link do app e um código que vale 10 minutos e uma vez. Escanear abre o app já ligando; dá também para digitar o código. O código vira um token só de leitura (fca_), que não usa as rotas do plugin. Até 5 celulares por pessoa; sair da FC ou ser removido desliga todos.
+- No Discord, /fcc › Eventos › App no celular mostra o QR só do endereço do app (o código para ligar sai sempre do plugin). A imagem vem de <serviço>/app/qr.png.
 - Mostra a FC ligada e as FCs dos alts do dono: ordem de login, subs, airships, plantação, rodas, estoque e casa. Não baixa viagens nem loot.
 - Notificações: os mesmos avisos do Discord, sem marcação, com o nome da FC quando há alts. A FC de alt, que não tem Discord, avisa só pelo celular. Cada celular inscrito na FC ligada recebe os avisos dela. O app reenvia a inscrição a cada abertura, então FC de alt nova passa a avisar sozinha.
 - Precisa das chaves VAPID no serviço (tools/vapid.mjs gera; a pública no wrangler.toml, a privada como segredo). Sem elas, o app mostra tudo, mas sem o sino.

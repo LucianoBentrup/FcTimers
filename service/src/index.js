@@ -19,6 +19,7 @@ import { LEGACY_FC } from './registry.js';
 import { appSummary, pushText } from './app.js';
 import { APP_FILES } from './app-files.js';
 import { isSubscription, pushEnabled, pushGone, sendPush, sha256Hex } from './push.js';
+import { qrMatrix, qrPng, qrRows } from './qr.js';
 
 export { Registry } from './registry.js';
 
@@ -111,6 +112,8 @@ async function handleInteraction(request, env, ctx) {
     channelId: interaction.channel_id ?? interaction.channel?.id ?? null,
     // O clique veio do menu no canal (e não de uma mensagem que só a pessoa vê).
     pub: interaction.type !== COMMAND && Boolean(interaction.message) && !((interaction.message.flags ?? 0) & EPHEMERAL),
+    // Endereço do serviço, para o link e o QR do app do celular.
+    origin: new URL(request.url).origin,
   };
   const stub = env.FC_STATE.get(env.FC_STATE.idFromName(fc));
   const interact = async () => (await stub.fetch('https://fc/interact', { method: 'POST', body: JSON.stringify(payload) })).json();
@@ -233,7 +236,10 @@ async function handleLink(request, env, pathname) {
   if (pathname === '/link/app-code') {
     if (caller.status !== 'member') return json({ error: 'pending' }, 403);
     const result = await ask(registry, '/app-code', { token: bearer(request) });
-    return json(result, result.error ? 403 : 200);
+    if (result.error) return json(result, 403);
+    // O QR já leva o código: o celular abre o app ligando sozinho.
+    const url = `${new URL(request.url).origin}/app/#${result.code}`;
+    return json({ ...result, url, qr: qrRows(qrMatrix(url)) });
   }
   // TESTE: tirar depois da fase de testes.
   if (pathname === '/link/test-request') {
@@ -291,6 +297,11 @@ async function handleApp(request, env, pathname) {
     return new Response(file.body, { headers: { 'Content-Type': file.type, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' } });
   }
   if (request.method === 'GET' && pathname === '/app') return Response.redirect(new URL('/app/', request.url).toString(), 301);
+  // QR do endereço do app, para o bot e para quem quiser imprimir.
+  if (request.method === 'GET' && pathname === '/app/qr.png') {
+    const png = qrPng(qrMatrix(`${new URL(request.url).origin}/app/`));
+    return new Response(png, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' } });
+  }
 
   const registry = registryOf(env);
   if (request.method === 'POST' && pathname === '/app/pair') {

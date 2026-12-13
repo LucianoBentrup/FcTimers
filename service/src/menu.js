@@ -76,6 +76,7 @@ const ID = /^[a-z0-9]{1,16}$/;
 //   fc:pref:dm                  lembrete de evento por DM, de cada um
 //   fc:setup                    servidor novo: criar a FC e o código
 //   fc:linkme                   ligar a minha conta do Discord ao plugin (código de 6 dígitos)
+//   fc:app                      QR code do app do celular
 //   fc:evnew[:<tipo>]           novo evento: escolher o tipo, depois o formulário
 //   fc:evm:<tipo>               formulário do evento enviado
 //   fc:evd:<op>[:<valor>]       botões da revisão do rascunho
@@ -91,6 +92,7 @@ export function parseCustomId(id) {
     case 'pref': return name === 'dm' ? { kind: 'pref', name } : null;
     case 'setup': return name === undefined ? { kind: 'setup' } : null;
     case 'linkme': return name === undefined ? { kind: 'linkme' } : null;
+    case 'app': return name === undefined ? { kind: 'app' } : null;
     case 'evnew': return name === undefined || isType(name) ? { kind: 'evnew', type: name ?? null } : null;
     case 'evm': return isType(name) ? { kind: 'evmodal', type: name } : null;
     case 'evd': return DRAFT_OPS.includes(name) ? { kind: 'evdraft', op: name, value: extra ?? null } : null;
@@ -144,6 +146,7 @@ export function menuComponents(lang, {
     else options.push(button(dmOn ? t('dmOn') : t('dmOff'), 'fc:pref:dm', dmOn ? PRIMARY : SECONDARY, '✉️'));
     // No menu do canal o botão é igual para todos; a tela com o código abre só para quem clicou.
     options.push(button(!pub && accountLinked ? t('accountLinked') : t('linkAccount'), 'fc:linkme', SECONDARY, '🔗'));
+    options.push(button(t('phoneApp'), 'fc:app', SECONDARY, '📱'));
     rows.push(row(options));
   }
   if (view === 'manage') {
@@ -227,6 +230,16 @@ export function accountScreen(lang, code) {
   const t = (key) => text(lang, key);
   return screenMessage({
     embeds: [{ title: `🔗 ${t('linkAccount')}`, description: t('accountText')(code), color: COLOR }],
+    components: [row([button(t('back'), 'fc:events')])],
+  });
+}
+
+// QR do app do celular. A imagem vem do próprio serviço; o código para ligar sai do plugin.
+export function appScreen(lang, origin) {
+  const t = (key) => text(lang, key);
+  const url = `${origin}/app/`;
+  return screenMessage({
+    embeds: [{ title: `📱 ${t('phoneApp')}`, description: t('phoneAppText')(url), url, image: { url: `${origin}/app/qr.png` }, color: COLOR }],
     components: [row([button(t('back'), 'fc:events')])],
   });
 }

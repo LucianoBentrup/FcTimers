@@ -533,6 +533,13 @@ try {
   // App do celular: código gerado no plugin, token só de leitura, resumo das FCs e push da FC do alt.
   const appCode = await (await linkPost('app-code', {}, confirmed.token)).json();
   assert.match(appCode.code, /^FCC-/);
+  assert.equal(appCode.url, `${service}/app/#${appCode.code}`);
+  assert.ok(appCode.qr.length >= 21 && appCode.qr.every((r) => r.length === appCode.qr.length && /^[01]+$/.test(r)), 'QR do plugin');
+  const qrImage = await fetch(`${service}/app/qr.png`);
+  assert.equal(qrImage.headers.get('content-type'), 'image/png');
+  assert.equal(Buffer.from(await qrImage.arrayBuffer()).subarray(1, 4).toString(), 'PNG');
+  const appButton = await (await interaction(person('1002', 'fc:app'))).json();
+  assert.equal(appButton.data.embeds[0].image.url, `${service}/app/qr.png`);
   assert.equal((await fetch(`${service}/app/`)).headers.get('content-type'), 'text/html; charset=utf-8');
   assert.equal((await fetch(`${service}/app/sw.js`)).status, 200);
   const pairApp = (code) => fetch(`${service}/app/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });

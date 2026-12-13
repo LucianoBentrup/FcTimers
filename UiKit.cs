@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
@@ -104,6 +105,29 @@ public static class UiKit
     {
         if (unix > 0 && ImGui.IsItemHovered())
             ImGui.SetTooltip(L.AtTime(LocalTime(unix, "HH:mm · dd/MM")));
+    }
+
+    // QR desenhado módulo a módulo, com margem branca de 4 módulos, para qualquer câmera ler.
+    public static void Qr(IReadOnlyList<string> rows, float module)
+    {
+        if (rows.Count == 0)
+            return;
+        var side = (rows.Count + 8) * module;
+        var origin = ImGui.GetCursorScreenPos();
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(origin, origin + new Vector2(side, side), 0xFFFFFFFF);
+        for (var y = 0; y < rows.Count; y++)
+        {
+            for (var x = 0; x < rows[y].Length; x++)
+            {
+                if (rows[y][x] != '1')
+                    continue;
+                var at = origin + new Vector2((x + 4) * module, (y + 4) * module);
+                draw.AddRectFilled(at, at + new Vector2(module, module), 0xFF000000);
+            }
+        }
+
+        ImGui.Dummy(new Vector2(side, side));
     }
 
     public static void Tooltip(string text)

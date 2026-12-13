@@ -74,9 +74,9 @@ public static class L
     public static string LinkAccountHint => T("Código de /fcc → Eventos → Ligar minha conta.", "From /fcc → Events → Link my account.");
     public static string LinkAccountCode => T("Código da conta", "Account code");
     public static string LinkAccount => T("Ligar minha conta", "Link my account");
-    public static string PhoneLink => T("Ligar o celular", "Link my phone");
+    public static string PhoneLink => T("App no celular", "Phone app");
     public static string Copy => T("Copiar", "Copy");
-    public static string PhoneCode(string code) => T($"Código do celular: {code}", $"Phone code: {code}");
+    public static string PhoneCode(string code) => T($"Aponte a câmera do celular ou digite {code} no app", $"Scan with your phone camera or type {code} in the app");
     public static string LinkLeave => T("Desligar desta FC", "Unlink from this FC");
     public static string LinkLeaveSure => T("Clique de novo para desligar", "Click again to unlink");
     public static string Advanced => T("Avançado", "Advanced");

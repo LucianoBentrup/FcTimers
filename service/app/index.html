@@ -69,7 +69,7 @@
 'use strict';
 const en = !navigator.language.toLowerCase().startsWith('pt');
 const T = {
-  pairHint: en ? 'In the plugin: Settings › Link my phone.' : 'No plugin: Configurações › Ligar o celular.',
+  pairHint: en ? 'In the plugin: Settings › Phone app.' : 'No plugin: Configurações › App no celular.',
   pairButton: en ? 'Connect' : 'Ligar',
   badCode: en ? 'Unknown or expired code.' : 'Código inválido ou vencido.',
   tooMany: en ? 'Too many tries. Wait a bit.' : 'Tentativas demais. Espere um pouco.',
@@ -220,17 +220,7 @@ function showPair() {
   app.replaceChildren($('pair').content.cloneNode(true));
   app.querySelectorAll('[data-t]').forEach((el) => { el.textContent = T[el.dataset.t]; });
   const code = $('code');
-  const pair = async () => {
-    $('error').textContent = '';
-    const response = await fetch('/app/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: code.value }) });
-    if (!response.ok) {
-      $('error').textContent = response.status === 429 ? T.tooMany : T.badCode;
-      return;
-    }
-    token = (await response.json()).token;
-    localStorage.setItem('fcc-token', token);
-    start();
-  };
+  const pair = () => pairWith(code.value);
   $('go').onclick = pair;
   code.onkeydown = (e) => { if (e.key === 'Enter') pair(); };
   code.focus();
@@ -286,6 +276,18 @@ $('menu').onclick = async () => {
   showPair();
 };
 
+async function pairWith(code) {
+  $('error').textContent = '';
+  const response = await fetch('/app/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
+  if (!response.ok) {
+    $('error').textContent = response.status === 429 ? T.tooMany : T.badCode;
+    return;
+  }
+  token = (await response.json()).token;
+  localStorage.setItem('fcc-token', token);
+  start();
+}
+
 function start() {
   ['menu'].forEach((id) => $(id).classList.remove('hidden'));
   app.innerHTML = '';
@@ -296,7 +298,18 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/app/sw.js',
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
 setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 60000);
 setInterval(render, 15000);
-if (token) start(); else showPair();
+// O QR do plugin abre o app com o código no fim do link (#FCC-...): liga sem digitar.
+const linked = /^#(FCC-[0-9A-Z]{6})$/i.exec(location.hash)?.[1];
+if (linked) {
+  history.replaceState(null, '', location.pathname);
+  showPair();
+  $('code').value = linked;
+  pairWith(linked);
+} else if (token) {
+  start();
+} else {
+  showPair();
+}
 </script>
 </body>
 </html>

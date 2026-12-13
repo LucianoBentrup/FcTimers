@@ -10,7 +10,7 @@ import {
   dayOf, lootSummary, newState, profitSummary, renderPanel, subsSummary, suppliesSummary, alertDeleteAt, alertPayload, sampleAlerts,
 } from './logic.js';
 import {
-  accountScreen, codeScreen, MODAL, menuMessage, screenMessage, sectionEmbed, sharedMessage, UPDATE_MESSAGE,
+  accountScreen, appScreen, codeScreen, MODAL, menuMessage, screenMessage, sectionEmbed, sharedMessage, UPDATE_MESSAGE,
 } from './menu.js';
 import {
   ACCOUNT_ATTEMPTS, ACCOUNT_CODE_TTL, accountLinked, addOwner, confirmAccount, linkedOwners, removeOwner, requestAccount,
@@ -119,6 +119,10 @@ export const InteractMethods = {
         await this.ctx.storage.put('state', latest);
         // O código é só de quem pediu: no menu do canal, abre numa mensagem que só essa pessoa vê.
         const screen = accountScreen(lang, code);
+        return p.pub ? { response: { type: REPLY, data: screen } } : update(screen);
+      }
+      case 'app': {
+        const screen = appScreen(lang, p.origin);
         return p.pub ? { response: { type: REPLY, data: screen } } : update(screen);
       }
       case 'evnew': return this.newEvent(p, state, lang);
