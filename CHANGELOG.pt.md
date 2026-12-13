@@ -8,6 +8,15 @@ e é o que a janela de novidades mostra quando o plugin está em português. Reg
 - Os mesmos termos do plugin: submarino, airship, campo, rega, estoque, materiais de reparo, casa da FC.
 - Update grande ganha `<!-- big -->` depois da versão, e os itens dele viram cards.
 
+## [0.10.10] - 2026-12-13
+
+### Changed
+- **Discord:** painel sem canal próprio sai no canal dos avisos.
+- **Discord:** canal perdido manda DM para o dono e os admins da FC.
+
+### Fixed
+- **Submarinos:** alts de FCs diferentes no mesmo PC mantêm os próprios subs e loot.
+
 ## [0.10.9] - 2026-12-04
 
 ### Added

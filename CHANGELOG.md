@@ -12,6 +12,15 @@ Portuguese). Rules for every entry:
 - Same terms as the plugin: submarine, airship, field, watering, supplies, repair materials, FC house.
 - A big update gets `<!-- big -->` after its version, and its entries show as cards.
 
+## [0.10.10] - 2026-12-13
+
+### Changed
+- **Discord:** the panel posts in the alerts channel when it has none.
+- **Discord:** a lost channel DMs the FC owner and admins.
+
+### Fixed
+- **Submarines:** alts from different FCs on one PC keep their own subs and loot.
+
 ## [0.10.9] - 2026-12-04
 
 ### Added
