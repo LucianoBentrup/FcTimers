@@ -188,7 +188,11 @@ public sealed class FcView
     public SupplyView? Supplies { get; private init; }
     public List<VoyageView> Voyages { get; private init; } = [];
 
-    public static FcView Build(Configuration config, LocalReadings local, RemoteState? remote, long remoteOffset)
+    // Config e estado do serviço de onde as viagens saíram. Iguais na visão anterior, a lista dela é reaproveitada.
+    private int revision = -1;
+    private RemoteState? source;
+
+    public static FcView Build(Configuration config, LocalReadings local, RemoteState? remote, long remoteOffset, FcView? previous = null, int revision = -1)
     {
         // O relógio do servidor pode estar alguns segundos diferente do PC.
         long Local(long serverTime) => serverTime == 0 ? 0 : serverTime + remoteOffset;
@@ -271,6 +275,8 @@ public sealed class FcView
 
         var supplies = BuildSupplies(config.Supplies, remote?.Supplies, Local);
 
+        var reuse = previous != null && revision >= 0 && previous.revision == revision && ReferenceEquals(previous.source, remote);
+
         // A mesma viagem lida aqui e por outro membro conta uma vez, ficando a leitura com mais itens.
         var voyages = new Dictionary<(bool, int, long), VoyageView>();
         void AddVoyage(int slot, bool airship, VoyageRecord voyage)
@@ -282,9 +288,9 @@ public sealed class FcView
                 voyages[key] = new VoyageView(slot, voyage, airship);
         }
 
-        foreach (var (key, voyage) in config.Voyages)
+        foreach (var (key, voyage) in reuse ? [] : config.Voyages)
             AddVoyage(LootLedger.SlotOf(key), LootLedger.IsAirship(key), voyage);
-        foreach (var voyage in remote?.Voyages ?? [])
+        foreach (var voyage in reuse ? [] : remote?.Voyages ?? [])
         {
             if (voyage.Slot < LootLedger.MaxSubmarines)
                 AddVoyage(voyage.Slot, voyage.Airship, new VoyageRecord { SubName = voyage.SubName, ReturnTime = voyage.ReturnTime, Items = voyage.Items, Unlocked = voyage.Unlocked });
@@ -303,7 +309,9 @@ public sealed class FcView
                 .Where(p => p.DieAt == 0 || p.DieAt >= staleBefore)
                 .OrderBy(p => p.NextWaterAt == 0).ThenBy(p => p.NextWaterAt).ThenBy(p => p.Name).ToList(),
             Supplies = supplies,
-            Voyages = voyages.Values.ToList(),
+            Voyages = reuse ? previous!.Voyages : voyages.Values.ToList(),
+            revision = revision,
+            source = remote,
         };
     }
 

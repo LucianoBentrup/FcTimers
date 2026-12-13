@@ -267,6 +267,7 @@ public sealed partial class Plugin : IDalamudPlugin
         windowSystem.RemoveAllWindows();
         Link.Dispose();
         Fonts.Dispose();
+        FlushConfig(true);
 
         // Fechando o jogo logo depois de uma coleta: o log que ainda não foi enviado vai agora, esperando no máximo 3 segundos.
         if (autoLogAt != DateTime.MaxValue && Diagnostics.Written != uploadedLines && CanSendLog)
@@ -278,7 +279,29 @@ public sealed partial class Plugin : IDalamudPlugin
         Sync.Dispose();
     }
 
-    public void SaveConfig() => PluginInterface.SavePluginConfig(Config);
+    // Gravar serializa a config inteira na thread do jogo: as mudanças são juntadas e gravadas no máximo a cada 2 segundos.
+    private static readonly TimeSpan SaveDelay = TimeSpan.FromSeconds(2);
+    private bool configDirty;
+    private DateTime nextSave = DateTime.MinValue;
+
+    // Muda a cada alteração da config, para a janela saber quando refazer o que depende dela.
+    public int ConfigRevision { get; private set; }
+
+    public void SaveConfig()
+    {
+        configDirty = true;
+        ConfigRevision++;
+    }
+
+    private void FlushConfig(bool now = false)
+    {
+        if (!configDirty || (!now && DateTime.UtcNow < nextSave))
+            return;
+
+        configDirty = false;
+        nextSave = DateTime.UtcNow + SaveDelay;
+        PluginInterface.SavePluginConfig(Config);
+    }
 
     public bool CurrentCharacterEnabled => characterEnabled;
 
@@ -374,6 +397,7 @@ public sealed partial class Plugin : IDalamudPlugin
         // Dentro da oficina, os subs são lidos a cada frame, para não perder o loot quando a coleta é rápida.
         if (characterEnabled)
             ReadSubmarines(now);
+        FlushConfig();
 
         if (DateTime.UtcNow < nextUpdate)
             return;
@@ -425,7 +449,7 @@ public sealed partial class Plugin : IDalamudPlugin
             ApplyRemoteFields(remote);
         }
 
-        View = FcView.Build(Config, localReadings, Sync.Remote, Sync.RemoteOffset);
+        View = FcView.Build(Config, localReadings, Sync.Remote, Sync.RemoteOffset, View, ConfigRevision);
         CheckAlerts(now);
         UpdateDtr(now);
     }

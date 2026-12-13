@@ -10,6 +10,25 @@ namespace FcTimers;
 // e não depende do intervalo entre o sub voltar e sair de novo.
 public static unsafe class SubmarineLoot
 {
+    // Impressão do loot sem alocar nada, para a leitura de cada frame só montar a assinatura quando o loot mudar.
+    public static ulong Fingerprint(HousingWorkshopSubmersibleSubData* sub)
+    {
+        var hash = 14695981039346656037UL;
+        foreach (ref readonly var sector in sub->GatheredData)
+            hash = Mix(Mix(Mix(Mix(hash, sector.ItemIdPrimary), sector.ItemCountPrimary), sector.ItemIdAdditional), sector.ItemCountAdditional);
+        return hash;
+    }
+
+    public static ulong Fingerprint(HousingWorkshopAirshipSubData* ship)
+    {
+        var hash = 14695981039346656037UL;
+        foreach (ref readonly var sector in ship->GatheredData)
+            hash = Mix(Mix(Mix(Mix(hash, sector.ItemIdPrimary), sector.ItemCountPrimary), sector.ItemIdAdditional), sector.ItemCountAdditional);
+        return hash;
+    }
+
+    private static ulong Mix(ulong hash, ulong value) => (hash ^ value) * 1099511628211UL;
+
     // Itens na mesma ordem em que Read monta a lista, para comparar com viagens já salvas.
     public static string Signature(HousingWorkshopSubmersibleSubData* sub)
     {

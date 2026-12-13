@@ -35,9 +35,10 @@ public sealed class SyncClient(Configuration config, Action save, Action<string>
     private sealed record SendResult(bool Success, string Status);
 
     private readonly HttpClient http = NetHttp.Create(TimeSpan.FromSeconds(20));
-    private readonly Dictionary<int, string> lastSubs = [];
+    // Chamados a cada frame dentro da oficina: a comparação é por valor, sem montar texto.
+    private readonly Dictionary<int, (string Name, long ReturnTime, SubDetails? Details)> lastSubs = [];
     private readonly Dictionary<int, PendingSub> pendingSubs = [];
-    private readonly Dictionary<int, string> lastAirships = [];
+    private readonly Dictionary<int, (string Name, long ReturnTime, int Rank, int Exp)> lastAirships = [];
     private readonly Dictionary<int, PendingAirship> pendingAirships = [];
     private List<PendingAirship> sendingAirships = [];
     private PendingVisit? pendingVisit;
@@ -99,8 +100,8 @@ public sealed class SyncClient(Configuration config, Action save, Action<string>
         if (!Enabled)
             return;
 
-        var signature = $"{name}|{returnTime}|{details}";
-        if (lastSubs.GetValueOrDefault(slot) == signature)
+        var signature = (name, returnTime, details);
+        if (lastSubs.TryGetValue(slot, out var last) && last == signature)
             return;
 
         lastSubs[slot] = signature;
@@ -109,8 +110,8 @@ public sealed class SyncClient(Configuration config, Action save, Action<string>
 
     public void ReportAirship(int slot, string name, long returnTime, int rank, int exp)
     {
-        var signature = $"{name}|{returnTime}|{rank}|{exp}";
-        if (!Enabled || lastAirships.GetValueOrDefault(slot) == signature)
+        var signature = (name, returnTime, rank, exp);
+        if (!Enabled || (lastAirships.TryGetValue(slot, out var last) && last == signature))
             return;
 
         lastAirships[slot] = signature;

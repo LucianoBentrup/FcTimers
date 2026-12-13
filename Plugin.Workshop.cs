@@ -21,7 +21,10 @@ public sealed partial class Plugin
         }
 
         if (!inside)
+        {
+            Array.Clear(lootPrints);
             return;
+        }
 
         var workshop = manager->WorkshopTerritory;
         if (!CheckWorkshopFc(workshop->HouseId))
@@ -43,11 +46,12 @@ public sealed partial class Plugin
             if (sub == null || sub->RankId == 0)
                 continue;
 
-            var key = $"{HouseNumber(workshop->HouseId)}:{slot}";
+            var key = SubKey(workshop->HouseId, slot);
             var name = sub->NameString;
             long returnTime = sub->ReturnTime;
 
-            changed |= CaptureLoot(slot, key, sub, name, now);
+            if (LootChanged(slot, SubmarineLoot.Fingerprint(sub)))
+                changed |= CaptureLoot(slot, key, sub, name, now);
             localReadings.Subs[slot] = now;
 
             if (!Config.Subs.TryGetValue(key, out var record))
@@ -135,7 +139,8 @@ public sealed partial class Plugin
                 var key = LootLedger.AirshipKey(HouseNumber(workshop->HouseId), slot);
                 var name = ship->NameString;
                 long returnTime = ship->ReturnTime;
-                changed |= CaptureAirshipLoot(slot, key, ship, name, now);
+                if (LootChanged(AirshipPrint + slot, SubmarineLoot.Fingerprint(ship)))
+                    changed |= CaptureAirshipLoot(slot, key, ship, name, now);
                 localReadings.Airships[slot] = now;
 
                 var details = new SubDetails
@@ -252,7 +257,7 @@ public sealed partial class Plugin
             return false;
 
         var selected = pointers[LootLedger.MaxSubmarines].Value;
-        if (selected == null || selected->RankId == 0)
+        if (selected == null || selected->RankId == 0 || !LootChanged(SelectedPrint, SubmarineLoot.Fingerprint(selected)))
             return false;
 
         var signature = SubmarineLoot.Signature(selected);
@@ -283,7 +288,7 @@ public sealed partial class Plugin
             return false;
         }
 
-        var key = $"{HouseNumber(workshop->HouseId)}:{slot}";
+        var key = SubKey(workshop->HouseId, slot);
         Config.Subs.TryGetValue(key, out var record);
         // A lista já foi lida neste frame: se o sub saiu de novo, a volta da viagem do relatório é a anterior.
         var known = new[] { (long)selected->ReturnTime, record?.ReturnTime ?? 0, record?.PreviousReturnTime ?? 0 }
@@ -350,6 +355,35 @@ public sealed partial class Plugin
         }
 
         return changed;
+    }
+
+    // Impressão do loot de cada posição na última leitura: 0 a 3 subs, 4 o sub selecionado, 5 a 8 airships.
+    // Zerada ao sair da oficina, para a primeira leitura de cada entrada conferir tudo.
+    private const int SelectedPrint = LootLedger.MaxSubmarines;
+    private const int AirshipPrint = LootLedger.MaxSubmarines + 1;
+    private readonly ulong?[] lootPrints = new ulong?[(LootLedger.MaxSubmarines * 2) + 1];
+
+    private bool LootChanged(int index, ulong print)
+    {
+        if (lootPrints[index] == print)
+            return false;
+        lootPrints[index] = print;
+        return true;
+    }
+
+    // A chave "<casa>:<slot>" de cada sub, montada uma vez por casa e não a cada frame.
+    private readonly string?[] subKeys = new string?[LootLedger.MaxSubmarines];
+    private ulong subKeysHouse;
+
+    private string SubKey(HouseId house, int slot)
+    {
+        if (subKeysHouse != house.Id)
+        {
+            Array.Clear(subKeys);
+            subKeysHouse = house.Id;
+        }
+
+        return subKeys[slot] ??= $"{HouseNumber(house)}:{slot}";
     }
 
     // Hora em que este PC viu a volta atual. Sem registro (subs vistos antes da 0.10.6), vale agora.

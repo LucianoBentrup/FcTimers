@@ -13,6 +13,19 @@ public class FcViewTests
         => FcView.Build(config, local ?? new LocalReadings(), remote, 0);
 
     [Fact]
+    public void Viagens_so_sao_refeitas_quando_a_config_ou_o_servico_mudam()
+    {
+        var config = new Configuration();
+        config.Voyages["1:0:100"] = new VoyageRecord { SubName = "Navi", ReturnTime = 100, Items = [new LootItem { ItemId = 1, Count = 1, Value = 10 }] };
+        var remote = new RemoteState();
+        var first = FcView.Build(config, new LocalReadings(), remote, 0, null, 1);
+
+        Assert.Same(first.Voyages, FcView.Build(config, new LocalReadings(), remote, 0, first, 1).Voyages);
+        Assert.NotSame(first.Voyages, FcView.Build(config, new LocalReadings(), remote, 0, first, 2).Voyages);
+        Assert.NotSame(first.Voyages, FcView.Build(config, new LocalReadings(), new RemoteState(), 0, first, 1).Voyages);
+    }
+
+    [Fact]
     public void Sub_da_casa_antiga_na_mesma_posicao_nao_passa_por_cima_do_atual()
     {
         var config = new Configuration();

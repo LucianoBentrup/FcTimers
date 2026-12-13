@@ -24,8 +24,10 @@ public class MainWindow : ThemedWindow
     private bool manageLoaded;
     private string armed = string.Empty;
     private LootSummary loot = new();
-    private FcView? lootView;
+    private List<VoyageView>? lootVoyages;
     private DateTime lootDay;
+    private List<TimelineMarker> markers = [];
+    private (FcView View, long Now)? markersFor;
 
     public MainWindow(Plugin plugin) : base("FC Companion###FC Timers")
     {
@@ -39,18 +41,30 @@ public class MainWindow : ThemedWindow
 
     public override void OnOpen() => plugin.Sync.FetchSoon();
 
-    // O resumo do loot só muda com uma visão nova ou com a virada do dia.
+    // O resumo do loot só muda com viagens novas ou com a virada do dia. A visão reaproveita a lista quando nada mudou.
     private LootSummary Loot(FcView view)
     {
         var today = GameTime.Today;
-        if (!ReferenceEquals(view, lootView) || today != lootDay)
+        if (!ReferenceEquals(view.Voyages, lootVoyages) || today != lootDay)
         {
             loot = LootSummary.Build(view.Voyages, today, GameTime.PanelZone);
-            lootView = view;
+            lootVoyages = view.Voyages;
             lootDay = today;
         }
 
         return loot;
+    }
+
+    // A linha do tempo muda no máximo uma vez por segundo, junto com a visão.
+    private List<TimelineMarker> Markers(FcView view, long now)
+    {
+        if (markersFor is not { } built || !ReferenceEquals(built.View, view) || built.Now != now)
+        {
+            markers = Timeline.Build(view, now, Plugin.HouseLimitSeconds);
+            markersFor = (view, now);
+        }
+
+        return markers;
     }
 
     public override void Draw()
@@ -169,7 +183,7 @@ public class MainWindow : ThemedWindow
             ImGui.Spacing();
         }
 
-        var markers = Timeline.Build(view, now, Plugin.HouseLimitSeconds);
+        var markers = Markers(view, now);
         using (var timeline = ImRaii.Child("##timeline", new Vector2(-1, TimelineView.Height(markers)), true))
         {
             if (timeline)
