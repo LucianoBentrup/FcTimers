@@ -1,30 +1,30 @@
 [
-  {
-    "Author": "Luciano",
-    "Name": "FC Companion",
-    "InternalName": "FcTimers",
-    "AssemblyVersion": "0.10.10.0",
-    "Description": "Keeps track of everything your Free Company runs on. Submarine and airship voyages with loot and part wear, garden plots bed by bed, the house demolition timer, FC buffs, and ceruleum and repair supplies, all on one timeline.\n\nEvery member with the plugin feeds the same picture, so the whole FC sees what's ready, what needs watering and what's coming next. Link your Discord server and the /fcc bot posts reminders, shows the panel and runs FC events.\n\nType /fcc to open.",
-    "ApplicableVersion": "any",
-    "Tags": [
-      "fc",
-      "submarine",
-      "timer"
-    ],
-    "DalamudApiLevel": 15,
-    "LoadRequiredState": 0,
-    "LoadSync": false,
-    "CanUnloadAsync": false,
-    "LoadPriority": 0,
-    "Punchline": "Every FC timer in one window, synced with your whole company.",
-    "AcceptsFeedback": true,
-    "RepoUrl": "https://github.com/LucianoBentrup/FcTimers",
-    "DownloadLinkInstall": "https://raw.githubusercontent.com/LucianoBentrup/FcTimers/main/dist/latest.zip",
-    "DownloadLinkUpdate": "https://raw.githubusercontent.com/LucianoBentrup/FcTimers/main/dist/latest.zip",
-    "DownloadLinkTesting": "https://raw.githubusercontent.com/LucianoBentrup/FcTimers/main/dist/latest.zip",
-    "IsHide": false,
-    "IsTestingExclusive": false,
-    "IconUrl": "https://raw.githubusercontent.com/LucianoBentrup/FcTimers/main/images/icon.png",
-    "LastUpdate": 1797147225
-  }
+    {
+        "Author":  "Luciano",
+        "Name":  "FC Companion",
+        "InternalName":  "FcTimers",
+        "AssemblyVersion":  "0.10.10.0",
+        "Description":  "Keeps track of everything your Free Company runs on. Submarine and airship voyages with loot and part wear, garden plots bed by bed, the house demolition timer, FC buffs, and ceruleum and repair supplies, all on one timeline.\n\nEvery member with the plugin feeds the same picture, so the whole FC sees what\u0027s ready, what needs watering and what\u0027s coming next. Link your Discord server and the /fcc bot posts reminders, shows the panel and runs FC events.\n\nType /fcc to open.",
+        "ApplicableVersion":  "any",
+        "Tags":  [
+                     "fc",
+                     "submarine",
+                     "timer"
+                 ],
+        "DalamudApiLevel":  15,
+        "LoadRequiredState":  0,
+        "LoadSync":  false,
+        "CanUnloadAsync":  false,
+        "LoadPriority":  0,
+        "Punchline":  "Every FC timer in one window, synced with your whole company.",
+        "AcceptsFeedback":  true,
+        "RepoUrl":  "https://github.com/LucianoBentrup/FcTimers",
+        "DownloadLinkInstall":  "https://raw.githubusercontent.com/LucianoBentrup/FcTimers/main/dist/latest.zip",
+        "DownloadLinkUpdate":  "https://raw.githubusercontent.com/LucianoBentrup/FcTimers/main/dist/latest.zip",
+        "DownloadLinkTesting":  "https://raw.githubusercontent.com/LucianoBentrup/FcTimers/main/dist/latest.zip",
+        "IsHide":  false,
+        "IsTestingExclusive":  false,
+        "IconUrl":  "https://raw.githubusercontent.com/LucianoBentrup/FcTimers/main/images/icon.png",
+        "LastUpdate":  1797147627
+    }
 ]
