@@ -49,7 +49,7 @@ export const TEXT = {
     codeNew: 'New code', codeOn: 'Turn code on', codeOff: 'Turn code off',
     linkAccount: 'Link my account', accountLinked: 'Account linked',
     phoneApp: 'Phone app',
-    phoneAppText: (url) => `**Alpha:** the app is still in testing.\nScan with your phone camera or open ${url}\nTo connect: in game, /fcc → Settings → Phone app.`,
+    phoneAppText: (url) => `Scan with your phone camera or open ${url}\nTo connect: in game, /fcc → Settings → Phone app.`,
     accountText: (code) => `**${code}**\nIn game: /fcc → Settings → Link my account. Valid for 15 minutes.`,
 
     eventsEmpty: 'No events coming up.',
@@ -127,7 +127,7 @@ export const TEXT = {
     codeNew: 'Código novo', codeOn: 'Ligar código', codeOff: 'Desligar código',
     linkAccount: 'Ligar minha conta', accountLinked: 'Conta ligada',
     phoneApp: 'App no celular',
-    phoneAppText: (url) => `**Alpha:** o app ainda está em teste.\nAponte a câmera do celular ou abra ${url}\nPara ligar: no jogo, /fcc → Configurações → App no celular.`,
+    phoneAppText: (url) => `Aponte a câmera do celular ou abra ${url}\nPara ligar: no jogo, /fcc → Configurações → App no celular.`,
     accountText: (code) => `**${code}**\nNo jogo: /fcc → Configurações → Ligar minha conta. Vale por 15 minutos.`,
 
     eventsEmpty: 'Nenhum evento marcado.',
