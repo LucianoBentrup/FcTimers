@@ -203,6 +203,7 @@ public sealed class ConfigWindow : ThemedWindow
                 // App do celular: código de 10 minutos, digitado no app.
                 if (link.PhoneCode is { } phone && DateTime.UtcNow < link.PhoneCodeUntil)
                 {
+                    ImGui.TextColored(UiKit.Soon, L.PhoneAlpha);
                     UiKit.Qr(link.PhoneQr, 4 * ImGuiHelpers.GlobalScale);
                     ImGui.TextColored(UiKit.Accent, L.PhoneCode(phone));
                     ImGui.TextColored(UiKit.Muted, link.AppUrl);

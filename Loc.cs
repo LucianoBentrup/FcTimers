@@ -75,6 +75,7 @@ public static class L
     public static string LinkAccountCode => T("Código da conta", "Account code");
     public static string LinkAccount => T("Ligar minha conta", "Link my account");
     public static string PhoneLink => T("App no celular", "Phone app");
+    public static string PhoneAlpha => T("Alpha: o app ainda está em teste", "Alpha: the app is still in testing");
     public static string Copy => T("Copiar", "Copy");
     public static string PhoneCode(string code) => T($"Aponte a câmera do celular ou digite {code} no app", $"Scan with your phone camera or type {code} in the app");
     public static string LinkLeave => T("Desligar desta FC", "Unlink from this FC");
