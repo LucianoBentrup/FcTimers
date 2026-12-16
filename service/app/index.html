@@ -59,7 +59,7 @@
 <template id="pair">
   <div class="pair">
     <p data-t="pairHint"></p>
-    <input id="code" autocomplete="one-time-code" maxlength="12" placeholder="FCC-XXXXXX">
+    <input id="code" autocomplete="off" autocapitalize="characters" maxlength="16" placeholder="FCU-XXXXXXXX">
     <button class="primary" id="go" data-t="pairButton"></button>
     <div class="error" id="error"></div>
   </div>
@@ -71,9 +71,7 @@ const en = !navigator.language.toLowerCase().startsWith('pt');
 const T = {
   pairHint: en ? 'In the plugin: Settings › Phone app.' : 'No plugin: Configurações › App no celular.',
   pairButton: en ? 'Connect' : 'Ligar',
-  badCode: en ? 'Unknown code.' : 'Código não existe.',
-  usedCode: en ? 'Code already used. Make a new one in the plugin.' : 'Código já usado. Gere outro no plugin.',
-  expiredCode: en ? 'Code expired. Make a new one in the plugin.' : 'Código vencido. Gere outro no plugin.',
+  badCode: en ? 'Unknown code. Check it in the plugin.' : 'Código não existe. Confira no plugin.',
   tooMany: en ? 'Too many tries. Wait a bit.' : 'Tentativas demais. Espere um pouco.',
   offline: en ? 'No connection' : 'Sem conexão',
   next: en ? 'Next login' : 'Próximo login',
@@ -283,12 +281,14 @@ $('menu').onclick = async () => {
   showPair();
 };
 
+// Nome que aparece na lista de celulares do plugin.
+const deviceName = () => (/ipad/i.test(navigator.userAgent) ? 'iPad' : ios ? 'iPhone' : /android/i.test(navigator.userAgent) ? 'Android' : 'PC');
+
 async function pairWith(code) {
   $('error').textContent = '';
-  const response = await fetch('/app/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
+  const response = await fetch('/app/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, device: deviceName() }) });
   if (!response.ok) {
-    const error = response.status === 429 ? 'too-many' : (await response.json().catch(() => ({}))).error;
-    $('error').textContent = { 'too-many': T.tooMany, 'used-code': T.usedCode, 'expired-code': T.expiredCode }[error] ?? T.badCode;
+    $('error').textContent = response.status === 429 ? T.tooMany : T.badCode;
     return;
   }
   token = (await response.json()).token;
@@ -306,13 +306,13 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/app/sw.js',
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
 setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 60000);
 setInterval(render, 15000);
-// O QR do plugin abre o app com o código no fim do link (#FCC-...): liga sem digitar.
-const linked = /^#(FCC-[0-9A-Z]{6})$/i.exec(location.hash)?.[1];
+// O QR do plugin abre o app com o código no fim do link (#FCU-...): liga sem digitar.
+const linked = /^#(FCU-[0-9A-Z]{8})$/i.exec(location.hash)?.[1];
 if (linked) {
   history.replaceState(null, '', location.pathname);
   showPair();
   $('code').value = linked;
-  // iPhone no Safari: o app da Tela de Início não enxerga o que o Safari guardou, então o código fica para ele.
+  // iPhone no Safari: o app da Tela de Início não enxerga o que o Safari guardou; liga por lá, com o mesmo código.
   if (ios && !standalone) $('error').textContent = T.iosInstall(linked.toUpperCase());
   else pairWith(linked);
 } else if (token) {

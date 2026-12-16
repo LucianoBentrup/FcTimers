@@ -7,6 +7,10 @@
 //   token:<sha-256 do token>    -> { fc, owner, gameFcId, createdAt }
 //   owner:<fc>:<dono>           -> { tokenHash }
 //   member:<fc>:<id do membro>  -> { owner, name, world, role, status, requestedAt, joinedAt }
+//   userkey:<dono>              -> { code, fc, gameFcId, pairedAt }   código fixo do app; fc = FC ligada agora (ou null)
+//   appkey:<FCU-XXXXXXXX>       -> { owner }
+//   phones:<dono>               -> [hash do token]                     celulares ligados pelo código fixo
+//   token:<hash> do celular     -> { owner, app: true, device, endpoint, createdAt }
 //   fails:<dono ou ip>          -> { count, since }
 //
 // Membros: o código vira pedido (nick + mundo); dono ou admin aceita pelo plugin. Primeiro a ligar = dono da FC.
@@ -14,7 +18,8 @@
 
 import { DurableObject } from 'cloudflare:workers';
 import {
-  CODE_ATTEMPTS, CODE_WINDOW, MAX_PENDING, isCode, isGameFcId, isOwner, newCode, newToken, normalizeCode, sha256,
+  CODE_ATTEMPTS, CODE_WINDOW, MAX_PENDING, isCode, isGameFcId, isOwner, isUserCode, newCode, newToken, newUserCode, normalizeCode,
+  normalizeUserCode, sha256,
 } from './link.js';
 
 const json = (body, status = 200) => Response.json(body, { status });
@@ -25,7 +30,6 @@ export const LEGACY_FC = 'fc';
 
 // Quem pode aceitar pedidos e expulsar.
 const MANAGERS = ['owner', 'admin'];
-const APP_CODE_TTL = 600;
 const MAX_APPS = 5;
 const MAX_ALTS = 40;
 const memberId = async (owner) => (await sha256(`member:${owner}`)).slice(0, 16);
@@ -49,7 +53,9 @@ export class Registry extends DurableObject {
       case '/managers': return json(await this.managers(body.fc));
       case '/manage': return json(await this.manage(body));
       case '/test-request': return json(await this.testRequest(body));
-      case '/app-code': return json(await this.appCode(body.token));
+      case '/app-key': return json(await this.appKey(body));
+      case '/app-remove': return json(await this.appRemove(body));
+      case '/app-endpoint': return json(await this.appEndpoint(body));
       case '/app-pair': return json(await this.appPair(body));
       case '/alt': return json(await this.alt(body));
       case '/alts': return json(await this.alts(body.owner));
@@ -180,6 +186,13 @@ export class Registry extends DurableObject {
   async caller(token) {
     const entry = await this.token(token);
     if (!entry) return null;
+    // Celular do código fixo: vale a FC em que o dono está ligado agora; fora de FC, só os alts.
+    if (entry.app && !entry.fc) {
+      const key = (await this.ctx.storage.get(`userkey:${entry.owner}`)) ?? {};
+      const member = key.fc ? await this.ctx.storage.get(`member:${key.fc}:${await memberId(entry.owner)}`) : null;
+      const inFc = Boolean(key.fc) && (member?.status ?? 'member') === 'member';
+      return { ...entry, fc: inFc ? key.fc : null, gameFcId: inFc ? key.gameFcId ?? null : null, status: 'member', role: 'member' };
+    }
     const member = await this.ctx.storage.get(`member:${entry.fc}:${await memberId(entry.owner)}`);
     // Ligações feitas antes dos pedidos não têm registro de membro: valem como membro.
     return { ...entry, status: member?.status ?? 'member', role: member?.role ?? 'member' };
@@ -188,10 +201,12 @@ export class Registry extends DurableObject {
   async me(token) {
     const caller = await this.caller(token);
     if (!caller) return null;
-    const record = (await this.ctx.storage.get(`fc:${caller.fc}`)) ?? {};
+    const record = caller.fc ? (await this.ctx.storage.get(`fc:${caller.fc}`)) ?? {} : {};
     const manager = MANAGERS.includes(caller.role) && caller.status === 'member';
     const pending = manager ? (await this.memberList(caller.fc)).filter((m) => m.status === 'pending').length : 0;
-    return { status: caller.status, role: caller.role, fcName: record.gameFcName ?? null, pending };
+    // Hora do último celular ligado: o plugin avisa "celular novo ligado".
+    const phonesPairedAt = caller.app ? null : ((await this.ctx.storage.get(`userkey:${caller.owner}`))?.pairedAt ?? null);
+    return { status: caller.status, role: caller.role, fcName: record.gameFcName ?? null, pending, phonesPairedAt };
   }
 
   // Dono e admins aceitos da FC (o dono do plugin de cada um) e o nome do servidor, para a DM de canal perdido.
@@ -242,6 +257,7 @@ export class Registry extends DurableObject {
       const appsKey = `apps:${caller.fc}:${target.owner}`;
       const apps = ((await this.ctx.storage.get(appsKey)) ?? []).map((hash) => `token:${hash}`);
       await this.ctx.storage.delete([key, ownerKey, appsKey, ...apps, ...(link ? [`token:${link.tokenHash}`] : [])]);
+      await this.leftFc(target.owner, caller.fc);
       return { ok: true, fc: caller.fc, owner: target.owner };
     }
     return { error: 'invalid' };
@@ -260,47 +276,85 @@ export class Registry extends DurableObject {
     return { ok: true };
   }
 
-  // Código para ligar o app do celular: vale 10 minutos e uma vez. Gerado no plugin de quem já é membro.
-  async appCode(token) {
+  // Código fixo do app do celular, um por dono, que vale para todas as FCs dele. Gerado no primeiro pedido do plugin;
+  // "gerar novo" troca o código e mantém os celulares já ligados (cada um sai pelo "Remover").
+  async appKey({ token, regen }) {
     const caller = await this.caller(token);
     if (!caller?.owner || caller.app || caller.status !== 'member') return { error: 'unauthorized' };
-    // Códigos vencidos e não usados saem aqui, para não acumular.
-    const now = nowSeconds();
-    const stale = [...(await this.ctx.storage.list({ prefix: 'appcode:' }))].filter(([, v]) => v.expiresAt < now).map(([k]) => k);
-    if (stale.length > 0) await this.ctx.storage.delete(stale);
-    const code = newCode();
-    const expiresAt = now + APP_CODE_TTL;
-    await this.ctx.storage.put(`appcode:${code}`, { fc: caller.fc, owner: caller.owner, gameFcId: caller.gameFcId ?? null, expiresAt });
-    return { code, expiresAt };
+    const userKey = `userkey:${caller.owner}`;
+    const key = (await this.ctx.storage.get(userKey)) ?? {};
+    const changes = {};
+    if (!key.code || regen) {
+      if (key.code) await this.ctx.storage.delete(`appkey:${key.code}`);
+      key.code = newUserCode();
+      changes[`appkey:${key.code}`] = { owner: caller.owner };
+    }
+    if (changes[`appkey:${key.code}`] || key.fc !== caller.fc || key.gameFcId !== (caller.gameFcId ?? null)) {
+      changes[userKey] = { ...key, fc: caller.fc, gameFcId: caller.gameFcId ?? null };
+      await this.ctx.storage.put(changes);
+    }
+    return { code: key.code, phones: await this.phoneList(caller.owner) };
   }
 
-  // O celular troca o código por um token só de leitura, que cai junto quando o dono sai da FC.
-  async appPair({ code, ip }) {
+  async phoneList(owner) {
+    const hashes = (await this.ctx.storage.get(`phones:${owner}`)) ?? [];
+    const tokens = await this.ctx.storage.get(hashes.map((hash) => `token:${hash}`));
+    return hashes.map((hash) => ({ hash, entry: tokens.get(`token:${hash}`) })).filter((p) => p.entry)
+      .map(({ hash, entry }) => ({ id: hash.slice(0, 16), device: entry.device ?? null, createdAt: entry.createdAt }));
+  }
+
+  // Tira um celular: o token para de valer e o índex devolve o endpoint para apagar a inscrição de push.
+  async appRemove({ token, id }) {
+    const caller = await this.caller(token);
+    if (!caller?.owner || caller.app || caller.status !== 'member') return { error: 'unauthorized' };
+    const listKey = `phones:${caller.owner}`;
+    const hashes = (await this.ctx.storage.get(listKey)) ?? [];
+    const hash = typeof id === 'string' && id.length === 16 ? hashes.find((h) => h.startsWith(id)) : null;
+    if (!hash) return { error: 'unknown-phone' };
+    const entry = await this.ctx.storage.get(`token:${hash}`);
+    await this.ctx.storage.delete(`token:${hash}`);
+    await this.ctx.storage.put(listKey, hashes.filter((h) => h !== hash));
+    return { ok: true, owner: caller.owner, endpoint: entry?.endpoint ?? null, phones: await this.phoneList(caller.owner) };
+  }
+
+  // O celular guarda o endpoint do push no próprio token, para o "Remover" desligar as notificações também.
+  async appEndpoint({ token, endpoint }) {
+    const hash = await sha256(token);
+    const entry = await this.ctx.storage.get(`token:${hash}`);
+    if (!entry?.app) return { ok: false };
+    await this.ctx.storage.put(`token:${hash}`, { ...entry, endpoint: typeof endpoint === 'string' ? endpoint : null });
+    return { ok: true };
+  }
+
+  // O celular troca o código fixo por um token só de leitura. Passando de 5 celulares, o mais antigo cai.
+  async appPair({ code, device, ip }) {
     const keys = [`ip:${ip ?? '?'}`];
     if (await this.tooMany(keys)) return { error: 'too-many' };
-    const normalized = normalizeCode(code);
-    const key = `appcode:${normalized}`;
-    const entry = isCode(normalized) ? await this.ctx.storage.get(key) : null;
-    // O código usado fica guardado até vencer, para o app dizer "já usado" em vez de "não existe".
-    if (!entry || entry.usedAt || entry.expiresAt < nowSeconds()) {
+    const normalized = normalizeUserCode(code);
+    const entry = isUserCode(normalized) ? await this.ctx.storage.get(`appkey:${normalized}`) : null;
+    if (!entry) {
       await this.fail(keys);
-      return { error: !entry ? 'unknown-code' : entry.usedAt ? 'used-code' : 'expired-code' };
+      return { error: 'unknown-code' };
     }
     const token = newToken('fca_');
     const hash = await sha256(token);
-    const appsKey = `apps:${entry.fc}:${entry.owner}`;
-    // Passando do limite, o celular ligado há mais tempo cai.
-    const known = (await this.ctx.storage.get(appsKey)) ?? [];
-    const apps = known.slice(-(MAX_APPS - 1));
-    const dropped = known.slice(0, known.length - apps.length).map((h) => `token:${h}`);
-    if (dropped.length > 0) await this.ctx.storage.delete(dropped);
-    const record = (await this.ctx.storage.get(`fc:${entry.fc}`)) ?? {};
+    const listKey = `phones:${entry.owner}`;
+    const known = (await this.ctx.storage.get(listKey)) ?? [];
+    const kept = known.slice(-(MAX_APPS - 1));
+    const dropped = known.slice(0, known.length - kept.length);
+    const droppedEntries = dropped.length > 0 ? await this.ctx.storage.get(dropped.map((h) => `token:${h}`)) : new Map();
+    if (dropped.length > 0) await this.ctx.storage.delete(dropped.map((h) => `token:${h}`));
+    const userKey = `userkey:${entry.owner}`;
+    const key = (await this.ctx.storage.get(userKey)) ?? {};
+    const now = nowSeconds();
     await this.ctx.storage.put({
-      [key]: { ...entry, usedAt: nowSeconds() },
-      [`token:${hash}`]: { fc: entry.fc, owner: entry.owner, gameFcId: entry.gameFcId, app: true, createdAt: nowSeconds() },
-      [appsKey]: [...apps, hash],
+      [`token:${hash}`]: { owner: entry.owner, app: true, device: cleanText(device).slice(0, 20) || null, endpoint: null, createdAt: now },
+      [listKey]: [...kept, hash],
+      [userKey]: { ...key, pairedAt: now },
     });
-    return { token, fcName: record.gameFcName ?? null };
+    const record = key.fc ? (await this.ctx.storage.get(`fc:${key.fc}`)) ?? {} : {};
+    const droppedEndpoints = [...droppedEntries.values()].map((e) => e?.endpoint).filter(Boolean);
+    return { token, owner: entry.owner, fcName: record.gameFcName ?? null, droppedEndpoints };
   }
 
   // FCs dos alts de cada dono, para o app listar. Só grava quando muda.
@@ -334,6 +388,13 @@ export class Registry extends DurableObject {
     const appsKey = `apps:${entry.fc}:${entry.owner}`;
     const apps = ((await this.ctx.storage.get(appsKey)) ?? []).map((hash) => `token:${hash}`);
     await this.ctx.storage.delete([`token:${await sha256(token)}`, `owner:${entry.fc}:${entry.owner}`, `member:${entry.fc}:${await memberId(entry.owner)}`, appsKey, ...apps]);
+    await this.leftFc(entry.owner, entry.fc);
     return { ok: true, fc: entry.fc, owner: entry.owner };
+  }
+
+  // Quem sai da FC continua com os celulares do código fixo, que passam a mostrar só os alts.
+  async leftFc(owner, fc) {
+    const key = await this.ctx.storage.get(`userkey:${owner}`);
+    if (key?.fc === fc) await this.ctx.storage.put(`userkey:${owner}`, { ...key, fc: null, gameFcId: null });
   }
 }

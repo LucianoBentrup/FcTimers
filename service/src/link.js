@@ -34,6 +34,18 @@ export function normalizeCode(value) {
 }
 export const isCode = (value) => new RegExp(`^${CODE_PREFIX}[${CODE_ALPHABET}]{${CODE_LENGTH}}$`).test(value);
 
+// Código fixo do app do celular, um por dono: não se gasta, então é mais longo. 30^8 ≈ 656 bilhões.
+export const USER_CODE_PREFIX = 'FCU-';
+const USER_CODE_LENGTH = 8;
+export const newUserCode = () => USER_CODE_PREFIX + Array.from({ length: USER_CODE_LENGTH }, () => CODE_ALPHABET[randomIndex(CODE_ALPHABET.length)]).join('');
+// "fcu 7k2q 9mxa", "7K2Q-9MXA" e "FCU-7K2Q9MXA" valem o mesmo código.
+export function normalizeUserCode(value) {
+  const raw = String(value ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+  const body = raw.startsWith('FCU') && raw.length === USER_CODE_LENGTH + 3 ? raw.slice(3) : raw;
+  return `${USER_CODE_PREFIX}${body}`;
+}
+export const isUserCode = (value) => new RegExp(`^${USER_CODE_PREFIX}[${CODE_ALPHABET}]{${USER_CODE_LENGTH}}$`).test(value);
+
 // O token que o plugin guarda no lugar da chave da FC. Só o hash fica no serviço.
 export function newToken(prefix = 'fco_') {
   const bytes = new Uint8Array(24);

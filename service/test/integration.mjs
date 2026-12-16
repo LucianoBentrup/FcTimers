@@ -533,9 +533,10 @@ try {
   assert.ok(!calls.slice(altCallsFrom).some((c) => JSON.stringify(c).includes('SubDoAlt')), 'nada do alt vai ao Discord');
   ok('FC de alt fica separada, só do dono e sem Discord');
 
-  // App do celular: código gerado no plugin, token só de leitura, resumo das FCs e push da FC do alt.
-  const appCode = await (await linkPost('app-code', {}, confirmed.token)).json();
-  assert.match(appCode.code, /^FCC-/);
+  // App do celular: código fixo do dono, token só de leitura, resumo das FCs e push da FC do alt.
+  const appCode = await (await linkPost('app-key', {}, confirmed.token)).json();
+  assert.match(appCode.code, /^FCU-[0-9A-Z]{8}$/);
+  assert.deepEqual(appCode.phones, []);
   assert.equal(appCode.url, `${service}/app/#${appCode.code}`);
   assert.ok(appCode.qr.length >= 21 && appCode.qr.every((r) => r.length === appCode.qr.length && /^[01]+$/.test(r)), 'QR do plugin');
   const qrImage = await fetch(`${service}/app/qr.png`);
@@ -545,13 +546,25 @@ try {
   assert.equal(appButton.data.embeds[0].image.url, `${service}/app/qr.png`);
   assert.equal((await fetch(`${service}/app/`)).headers.get('content-type'), 'text/html; charset=utf-8');
   assert.equal((await fetch(`${service}/app/sw.js`)).status, 200);
-  const pairApp = (code) => fetch(`${service}/app/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
-  assert.equal((await pairApp('FCC-222222')).status, 404);
-  const paired = await (await pairApp(appCode.code.slice(4).toLowerCase())).json();
+  const pairApp = (code, device) => fetch(`${service}/app/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, device }) });
+  assert.equal((await pairApp('FCU-22222222')).status, 404);
+  const paired = await (await pairApp(appCode.code.slice(4).toLowerCase(), 'iPhone')).json();
   assert.match(paired.token, /^fca_/);
-  const again = await pairApp(appCode.code);
-  assert.equal(again.status, 404, 'o código vale uma vez');
-  assert.equal((await again.json()).error, 'used-code', 'código gasto diz que já foi usado');
+  const phone2 = await pairApp(appCode.code, 'Android');
+  assert.equal(phone2.status, 200, 'o código fixo vale de novo');
+  const phone2Token = (await phone2.json()).token;
+  const sameKey = await (await linkPost('app-key', {}, confirmed.token)).json();
+  assert.equal(sameKey.code, appCode.code, 'o código não muda sozinho');
+  assert.deepEqual(sameKey.phones.map((p) => p.device), ['iPhone', 'Android']);
+  assert.equal(typeof (await (await linkPost('me', {}, confirmed.token)).json()).phonesPairedAt, 'number', 'o plugin sabe que um celular ligou');
+  const removed = await (await linkPost('app-remove', { id: sameKey.phones[1].id }, confirmed.token)).json();
+  assert.deepEqual(removed.phones.map((p) => p.device), ['iPhone']);
+  assert.equal((await fetch(`${service}/app/overview`, { headers: bearer(phone2Token) })).status, 401, 'celular removido perde o acesso');
+  assert.equal((await linkPost('app-remove', { id: sameKey.phones[1].id }, confirmed.token)).status, 404);
+  const regen = await (await linkPost('app-key', { regen: true }, confirmed.token)).json();
+  assert.notEqual(regen.code, appCode.code);
+  assert.equal((await pairApp(appCode.code)).status, 404, 'o código antigo para de valer');
+  assert.equal((await fetch(`${service}/app/overview`, { headers: bearer(paired.token) })).status, 200, 'gerar novo não desliga quem já ligou');
   assert.equal((await fetch(`${service}/state`, { headers: bearer(paired.token) })).status, 401, 'o token do app não usa as rotas do plugin');
   assert.equal((await fetch(`${service}/app/overview`, { headers: bearer(confirmed.token) })).status, 401, 'o token do plugin não abre o app');
   const overview = await (await fetch(`${service}/app/overview`, { headers: bearer(paired.token) })).json();
@@ -625,6 +638,9 @@ try {
   // Sair: o token para de valer.
   assert.deepEqual(await (await linkPost('leave', {}, confirmed.token)).json(), { ok: true });
   assert.equal((await fetch(`${service}/state`, { headers: { Authorization: `Bearer ${confirmed.token}` } })).status, 401);
+  // O celular do código fixo continua, só com as FCs dos alts.
+  const afterLeave = await (await fetch(`${service}/app/overview`, { headers: bearer(paired.token) })).json();
+  assert.deepEqual(afterLeave.fcs.map((f) => f.label), ['FC 77']);
   ok('código novo, código desligado e sair da FC');
 
   // Servidor novo: quem gerencia cria a FC; ela é outra, sem os dados da primeira.

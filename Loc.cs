@@ -78,6 +78,12 @@ public static class L
     public static string PhoneAlpha => T("Alpha: o app ainda está em teste", "Alpha: the app is still in testing");
     public static string Copy => T("Copiar", "Copy");
     public static string PhoneCode(string code) => T($"Aponte a câmera do celular ou digite {code} no app", $"Scan with your phone camera or type {code} in the app");
+    public static string PhoneNewCode => T("Gerar novo código", "New code");
+    public static string PhoneNewCodeSure => T("Trocar o código? Os celulares ligados continuam", "Change the code? Linked phones stay");
+    public static string PhoneRemove => T("Remover", "Remove");
+    public static string PhonesNone => T("Nenhum celular ligado", "No phones linked");
+    public static string PhoneLinked => T("Celular novo ligado ao app da FC Companion.", "New phone linked to the FC Companion app.");
+    public static string PhoneSince(string device, string date) => T($"{device} · desde {date}", $"{device} · since {date}");
     public static string LinkLeave => T("Desligar desta FC", "Unlink from this FC");
     public static string LinkLeaveSure => T("Clique de novo para desligar", "Click again to unlink");
     public static string Advanced => T("Avançado", "Advanced");

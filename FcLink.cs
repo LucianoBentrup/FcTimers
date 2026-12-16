@@ -27,7 +27,7 @@ public sealed class FcLink(Configuration config, Action save, Action<string> log
 
     private sealed record ConfirmReply(string? Token, string? FcName, string? ServerName, string? Status, string? Role, string? Error);
 
-    private sealed record MeReply(string? Status, string? Role, string? FcName, int Pending);
+    private sealed record MeReply(string? Status, string? Role, string? FcName, int Pending, long? PhonesPairedAt);
 
     private sealed record MembersReply(List<Member>? Members, string? Error);
 
@@ -138,23 +138,43 @@ public sealed class FcLink(Configuration config, Action save, Action<string> log
             log("Conta do Discord ligada a este plugin");
     });
 
-    // Código para o app do celular, que vale 10 minutos. O app abre em {ServiceUrl}/app.
+    // Código fixo do app do celular, um por instalação e para todas as FCs dela. O app abre em {ServiceUrl}/app.
     public string? PhoneCode { get; private set; }
-    public DateTime PhoneCodeUntil { get; private set; }
     public string AppUrl => $"{ServiceUrl}/app/";
 
     // QR que o serviço monta com o link do app e o código: uma linha por fileira, '1' escuro.
     public IReadOnlyList<string> PhoneQr { get; private set; } = [];
 
-    public void PhoneCodeNow() => Run(async () =>
+    public sealed record Phone(string Id, string? Device, long CreatedAt);
+
+    public List<Phone> Phones { get; private set; } = [];
+
+    // regen: troca o código; os celulares já ligados continuam.
+    public void LoadPhoneKey(bool regen = false) => Run(async () =>
     {
-        var (status, reply) = await Post<PhoneReply>("/link/app-code", new { }, config.ServiceKey);
+        var (status, reply) = await Post<PhoneReply>("/link/app-key", new { regen }, config.ServiceKey);
         if (status == HttpStatusCode.OK && reply?.Code is { } code)
         {
             PhoneCode = code;
             PhoneQr = reply.Qr ?? [];
-            PhoneCodeUntil = DateTime.UtcNow.AddSeconds(Math.Max(0, reply.ExpiresAt - DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
-            log("Código do app do celular gerado");
+            Phones = reply.Phones ?? [];
+            Status = string.Empty;
+            if (regen)
+                log("Código do app do celular trocado");
+            return;
+        }
+
+        Status = Error(status, reply?.Error, null);
+    }, quiet: !regen);
+
+    public void RemovePhone(string id) => Run(async () =>
+    {
+        var (status, reply) = await Post<PhoneReply>("/link/app-remove", new { id }, config.ServiceKey);
+        if (status == HttpStatusCode.OK)
+        {
+            Phones = reply?.Phones ?? Phones.Where(p => p.Id != id).ToList();
+            Status = string.Empty;
+            log("Celular removido do app");
             return;
         }
 
@@ -219,6 +239,15 @@ public sealed class FcLink(Configuration config, Action save, Action<string> log
             notify(L.NewRequests(reply.Pending));
 
         PendingRequests = reply.Pending;
+        if (reply.PhonesPairedAt is { } pairedAt && pairedAt > config.PhonesSeenAt)
+        {
+            // A primeira leitura só guarda a hora; aviso só para celular ligado depois.
+            if (config.PhonesSeenAt > 0)
+                notify(L.PhoneLinked);
+            config.PhonesSeenAt = pairedAt;
+            save();
+        }
+
         if (config.LinkStatus != reply.Status || config.LinkRole != reply.Role)
         {
             config.LinkStatus = reply.Status;
@@ -300,7 +329,7 @@ public sealed class FcLink(Configuration config, Action save, Action<string> log
         });
     }
 
-    private sealed record PhoneReply(string? Code, long ExpiresAt, List<string>? Qr, string? Error);
+    private sealed record PhoneReply(string? Code, List<string>? Qr, List<Phone>? Phones, string? Error);
 
     private async Task<(HttpStatusCode Status, T? Reply)> Post<T>(string path, object body, string? token = null)
     {

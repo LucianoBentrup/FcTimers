@@ -232,14 +232,21 @@ async function handleLink(request, env, pathname) {
     return json(result, result.ok ? 200 : result.error === 'too-many' ? 429 : 404);
   }
   if (pathname === '/link/me') return json(await ask(registry, '/me', { token: bearer(request) }));
-  // Código para ligar o app do celular.
-  if (pathname === '/link/app-code') {
+  // Código fixo do app do celular, a lista de celulares ligados e "gerar novo".
+  if (pathname === '/link/app-key') {
     if (caller.status !== 'member') return json({ error: 'pending' }, 403);
-    const result = await ask(registry, '/app-code', { token: bearer(request) });
+    const result = await ask(registry, '/app-key', { token: bearer(request), regen: body.regen === true });
     if (result.error) return json(result, 403);
     // O QR já leva o código: o celular abre o app ligando sozinho.
     const url = `${new URL(request.url).origin}/app/#${result.code}`;
     return json({ ...result, url, qr: qrRows(qrMatrix(url)) });
+  }
+  if (pathname === '/link/app-remove') {
+    if (caller.status !== 'member') return json({ error: 'pending' }, 403);
+    const result = await ask(registry, '/app-remove', { token: bearer(request), id: body.id });
+    if (result.error) return json(result, result.error === 'unknown-phone' ? 404 : 403);
+    if (result.endpoint) await removePush(env, result.owner, caller.fc, result.endpoint);
+    return json({ ok: true, phones: result.phones });
   }
   // TESTE: tirar depois da fase de testes.
   if (pathname === '/link/test-request') {
@@ -252,18 +259,12 @@ async function handleLink(request, env, pathname) {
   }
   if (pathname === '/link/manage') {
     const result = await ask(registry, '/manage', { token: bearer(request), action: body.action, member: body.member });
-    if (result.ok && result.owner) {
-      await ask(fcStub(result.fc), '/link/remove', { owner: result.owner });
-      await clearAltPushes(env, result.owner);
-    }
+    if (result.ok && result.owner) await ask(fcStub(result.fc), '/link/remove', { owner: result.owner });
     return json(result.ok ? { ok: true } : result, result.ok ? 200 : result.error === 'unknown-member' ? 404 : 403);
   }
   if (pathname === '/link/leave') {
     const result = await ask(registry, '/leave', { token: bearer(request) });
-    if (result.ok) {
-      await ask(fcStub(result.fc), '/link/remove', { owner: result.owner });
-      await clearAltPushes(env, result.owner);
-    }
+    if (result.ok) await ask(fcStub(result.fc), '/link/remove', { owner: result.owner });
     return json({ ok: result.ok });
   }
   return json({ error: 'not found' }, 404);
@@ -311,9 +312,14 @@ async function handleApp(request, env, pathname) {
     } catch {
       return json({ error: 'invalid json' }, 400);
     }
-    const result = await ask(registry, '/app-pair', { code: body?.code, ip: request.headers.get('CF-Connecting-IP') ?? null });
+    const result = await ask(registry, '/app-pair', { code: body?.code, device: body?.device, ip: request.headers.get('CF-Connecting-IP') ?? null });
     if (result.error) return json({ error: result.error }, result.error === 'too-many' ? 429 : 404);
-    return json(result);
+    // O celular que caiu por passar do limite para de receber notificações também.
+    if (result.droppedEndpoints.length > 0) {
+      const { fc } = (await ask(registry, '/caller', { token: result.token })) ?? {};
+      for (const endpoint of result.droppedEndpoints) await removePush(env, result.owner, fc, endpoint);
+    }
+    return json({ token: result.token, fcName: result.fcName });
   }
 
   const token = bearer(request);
@@ -335,6 +341,7 @@ async function handleApp(request, env, pathname) {
     const remove = pathname === '/app/unpush';
     if (remove ? typeof body?.endpoint !== 'string' : !isSubscription(body?.subscription, env.PUSH_LOCAL === '1')) return json({ error: 'invalid subscription' }, 400);
     if (!remove && !pushEnabled(env)) return json({ error: 'push off' }, 404);
+    await ask(registry, '/app-endpoint', { token, endpoint: remove ? null : body.subscription.endpoint });
     // Com alts, a notificação diz de qual FC é.
     for (const fc of fcs) {
       await ask(fc.stub, '/push', { owner: caller.owner, remove, endpoint: body.endpoint, subscription: body.subscription, label: fcs.length > 1 ? fc.label : null });
@@ -344,12 +351,11 @@ async function handleApp(request, env, pathname) {
   return json({ error: 'not found' }, 404);
 }
 
-// Quem sai da FC deixa de receber os avisos das FCs dos alts também.
-async function clearAltPushes(env, owner) {
+// Apaga uma inscrição de push da FC ligada e das FCs dos alts do dono (celular removido ou que caiu do limite).
+async function removePush(env, owner, fc, endpoint) {
   const { alts } = await ask(registryOf(env), '/alts', { owner });
-  for (const id of Object.keys(alts ?? {})) {
-    await ask(env.FC_STATE.get(env.FC_STATE.idFromName(`alt:${owner}:${id}`)), '/push/clear', { owner });
-  }
+  const names = [...(fc ? [fc] : []), ...Object.keys(alts ?? {}).map((id) => `alt:${owner}:${id}`)];
+  for (const name of names) await ask(env.FC_STATE.get(env.FC_STATE.idFromName(name)), '/push', { owner, remove: true, endpoint });
 }
 
 // A FC ligada e as FCs dos alts do dono, na ordem do app.
@@ -358,7 +364,8 @@ async function appFcs(env, caller, token) {
   const stubOf = (name) => env.FC_STATE.get(env.FC_STATE.idFromName(name));
   const me = await ask(registry, '/me', { token });
   const { alts } = await ask(registry, '/alts', { owner: caller.owner });
-  const fcs = [{ id: caller.gameFcId ?? 'main', label: me?.fcName ?? 'FC', main: true, stub: stubOf(caller.fc) }];
+  // Fora de FC (saiu ou foi expulso), o celular do código fixo mostra só os alts.
+  const fcs = caller.fc ? [{ id: caller.gameFcId ?? 'main', label: me?.fcName ?? 'FC', main: true, stub: stubOf(caller.fc) }] : [];
   for (const [id, alt] of Object.entries(alts ?? {})) {
     if (id === String(caller.gameFcId)) continue;
     fcs.push({ id, label: alt.tag ? `«${alt.tag}»` : `FC ${id.slice(-4)}`, main: false, stub: stubOf(`alt:${caller.owner}:${id}`) });

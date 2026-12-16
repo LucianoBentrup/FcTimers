@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
+using Dalamud.Interface.Components;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
@@ -24,6 +25,8 @@ public sealed class ConfigWindow : ThemedWindow
     private string fcCode = string.Empty;
     private string accountCode = string.Empty;
     private bool leaveArmed;
+    private bool phoneShown;
+    private bool phoneRegenArmed;
 
     public ConfigWindow(Plugin plugin) : base("FC Companion - Settings###FcTimersConfig")
     {
@@ -200,20 +203,50 @@ public sealed class ConfigWindow : ThemedWindow
                     }
                 }
 
-                // App do celular: código de 10 minutos, digitado no app.
-                if (link.PhoneCode is { } phone && DateTime.UtcNow < link.PhoneCodeUntil)
+                // App do celular: código fixo do dono, escondido até o olho (QR junto, porque leva o código).
+                if (link.PhoneCode is { } phone)
                 {
                     ImGui.TextColored(UiKit.Soon, L.PhoneAlpha);
-                    UiKit.Qr(link.PhoneQr, 4 * ImGuiHelpers.GlobalScale);
-                    ImGui.TextColored(UiKit.Accent, L.PhoneCode(phone));
+                    if (phoneShown)
+                    {
+                        UiKit.Qr(link.PhoneQr, 4 * ImGuiHelpers.GlobalScale);
+                        ImGui.TextColored(UiKit.Accent, L.PhoneCode(phone));
+                    }
+                    else
+                    {
+                        ImGui.TextColored(UiKit.Muted, "FCU-********");
+                    }
+
+                    ImGui.SameLine();
+                    if (ImGuiComponents.IconButton("##phoneEye", phoneShown ? FontAwesomeIcon.EyeSlash : FontAwesomeIcon.Eye))
+                        phoneShown = !phoneShown;
                     ImGui.TextColored(UiKit.Muted, link.AppUrl);
                     ImGui.SameLine();
                     if (ImGui.SmallButton(L.Copy))
                         ImGui.SetClipboardText(link.AppUrl);
+
+                    // Trocar o código pede dois cliques; quem já ligou continua ligado.
+                    if (ImGui.Button(phoneRegenArmed ? L.PhoneNewCodeSure : L.PhoneNewCode))
+                    {
+                        if (phoneRegenArmed)
+                            link.LoadPhoneKey(regen: true);
+                        phoneRegenArmed = !phoneRegenArmed;
+                    }
+
+                    if (link.Phones.Count == 0)
+                        ImGui.TextColored(UiKit.Muted, L.PhonesNone);
+                    foreach (var linked in link.Phones.ToList())
+                    {
+                        using var id = ImRaii.PushId(linked.Id);
+                        ImGui.TextUnformatted(L.PhoneSince(linked.Device ?? "?", UiKit.LocalTime(linked.CreatedAt, "dd/MM")));
+                        ImGui.SameLine();
+                        if (ImGui.SmallButton(L.PhoneRemove))
+                            link.RemovePhone(linked.Id);
+                    }
                 }
                 else if (ImGui.Button(L.PhoneLink))
                 {
-                    link.PhoneCodeNow();
+                    link.LoadPhoneKey();
                 }
 
                 // Desligar pede dois cliques, porque o token deixa de valer na hora.

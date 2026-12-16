@@ -268,6 +268,9 @@ public class Configuration : FcData, IPluginConfiguration
     public string LinkStatus { get; set; } = string.Empty;
     public string LinkRole { get; set; } = string.Empty;
 
+    // Hora (unix) do último celular ligado que este plugin já viu: o próximo avisa "celular novo ligado".
+    public long PhonesSeenAt { get; set; }
+
     // Só para migrar a rega geral da versão de testes. Hoje cada plot tem a sua.
     public GardenRecord Garden { get; set; } = new();
 
