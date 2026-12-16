@@ -12,7 +12,7 @@ Portuguese). Rules for every entry:
 - Same terms as the plugin: submarine, airship, field, watering, supplies, repair materials, FC house.
 - A big update gets `<!-- big -->` after its version, and its entries show as cards.
 
-## [0.11.0] <!-- big -->
+## [0.11.0] - 2026-12-16 <!-- big -->
 
 ### Added
 - **My FCs:** every alt FC on this PC, with its own subs and supplies.
@@ -20,6 +20,7 @@ Portuguese). Rules for every entry:
 - **Alts:** alt FCs sync to a private space, never the FC's Discord.
 - **Phone app:** every FC on your phone, with notifications.
 - **QR code:** Settings › Phone app or /fcc › Events opens the app.
+- **Phone code:** one hidden code for all your FCs, with a phone list.
 
 ### Changed
 - **Performance:** lighter workshop reading and fewer config writes.

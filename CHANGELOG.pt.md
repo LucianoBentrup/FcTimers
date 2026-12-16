@@ -8,7 +8,7 @@ e é o que a janela de novidades mostra quando o plugin está em português. Reg
 - Os mesmos termos do plugin: submarino, airship, campo, rega, estoque, materiais de reparo, casa da FC.
 - Update grande ganha `<!-- big -->` depois da versão, e os itens dele viram cards.
 
-## [0.11.0] <!-- big -->
+## [0.11.0] - 2026-12-16 <!-- big -->
 
 ### Added
 - **Minhas FCs:** cada FC de alt deste PC, com subs e estoque próprios.
@@ -16,6 +16,7 @@ e é o que a janela de novidades mostra quando o plugin está em português. Reg
 - **Alts:** FCs dos alts sincronizam num espaço privado, nunca no Discord.
 - **App no celular:** todas as FCs no celular, com notificações.
 - **QR code:** Configurações › App no celular ou /fcc › Eventos abre o app.
+- **Código do celular:** um código escondido para todas as suas FCs, com lista de celulares.
 
 ### Changed
 - **Desempenho:** leitura da oficina mais leve e menos gravações da config.
