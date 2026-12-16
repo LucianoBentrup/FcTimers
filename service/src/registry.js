@@ -281,9 +281,10 @@ export class Registry extends DurableObject {
     const normalized = normalizeCode(code);
     const key = `appcode:${normalized}`;
     const entry = isCode(normalized) ? await this.ctx.storage.get(key) : null;
-    if (!entry || entry.expiresAt < nowSeconds()) {
+    // O código usado fica guardado até vencer, para o app dizer "já usado" em vez de "não existe".
+    if (!entry || entry.usedAt || entry.expiresAt < nowSeconds()) {
       await this.fail(keys);
-      return { error: 'unknown-code' };
+      return { error: !entry ? 'unknown-code' : entry.usedAt ? 'used-code' : 'expired-code' };
     }
     const token = newToken('fca_');
     const hash = await sha256(token);
@@ -294,8 +295,8 @@ export class Registry extends DurableObject {
     const dropped = known.slice(0, known.length - apps.length).map((h) => `token:${h}`);
     if (dropped.length > 0) await this.ctx.storage.delete(dropped);
     const record = (await this.ctx.storage.get(`fc:${entry.fc}`)) ?? {};
-    await this.ctx.storage.delete(key);
     await this.ctx.storage.put({
+      [key]: { ...entry, usedAt: nowSeconds() },
       [`token:${hash}`]: { fc: entry.fc, owner: entry.owner, gameFcId: entry.gameFcId, app: true, createdAt: nowSeconds() },
       [appsKey]: [...apps, hash],
     });

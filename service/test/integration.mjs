@@ -549,7 +549,9 @@ try {
   assert.equal((await pairApp('FCC-222222')).status, 404);
   const paired = await (await pairApp(appCode.code.slice(4).toLowerCase())).json();
   assert.match(paired.token, /^fca_/);
-  assert.equal((await pairApp(appCode.code)).status, 404, 'o código vale uma vez');
+  const again = await pairApp(appCode.code);
+  assert.equal(again.status, 404, 'o código vale uma vez');
+  assert.equal((await again.json()).error, 'used-code', 'código gasto diz que já foi usado');
   assert.equal((await fetch(`${service}/state`, { headers: bearer(paired.token) })).status, 401, 'o token do app não usa as rotas do plugin');
   assert.equal((await fetch(`${service}/app/overview`, { headers: bearer(confirmed.token) })).status, 401, 'o token do plugin não abre o app');
   const overview = await (await fetch(`${service}/app/overview`, { headers: bearer(paired.token) })).json();

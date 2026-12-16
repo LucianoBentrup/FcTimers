@@ -71,7 +71,9 @@ const en = !navigator.language.toLowerCase().startsWith('pt');
 const T = {
   pairHint: en ? 'In the plugin: Settings › Phone app.' : 'No plugin: Configurações › App no celular.',
   pairButton: en ? 'Connect' : 'Ligar',
-  badCode: en ? 'Unknown or expired code.' : 'Código inválido ou vencido.',
+  badCode: en ? 'Unknown code.' : 'Código não existe.',
+  usedCode: en ? 'Code already used. Make a new one in the plugin.' : 'Código já usado. Gere outro no plugin.',
+  expiredCode: en ? 'Code expired. Make a new one in the plugin.' : 'Código vencido. Gere outro no plugin.',
   tooMany: en ? 'Too many tries. Wait a bit.' : 'Tentativas demais. Espere um pouco.',
   offline: en ? 'No connection' : 'Sem conexão',
   next: en ? 'Next login' : 'Próximo login',
@@ -96,6 +98,7 @@ const T = {
   pushOn: en ? 'Notifications on' : 'Notificações ligadas',
   pushOff: en ? 'Turn on notifications?' : 'Ligar as notificações?',
   pushDenied: en ? 'Notifications are blocked in the browser settings.' : 'As notificações estão bloqueadas nas configurações do navegador.',
+  iosInstall: (code) => (en ? `On iPhone: Share › Add to Home Screen, open it from there and type ${code}.` : `No iPhone: Compartilhar › Adicionar à Tela de Início, abra por lá e digite ${code}.`),
   pushIos: en ? 'On iPhone: Share › Add to Home Screen, then open from there.' : 'No iPhone: Compartilhar › Adicionar à Tela de Início e abrir por lá.',
   unpair: en ? 'Disconnect this phone?' : 'Desligar este celular?',
 };
@@ -284,7 +287,8 @@ async function pairWith(code) {
   $('error').textContent = '';
   const response = await fetch('/app/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
   if (!response.ok) {
-    $('error').textContent = response.status === 429 ? T.tooMany : T.badCode;
+    const error = response.status === 429 ? 'too-many' : (await response.json().catch(() => ({}))).error;
+    $('error').textContent = { 'too-many': T.tooMany, 'used-code': T.usedCode, 'expired-code': T.expiredCode }[error] ?? T.badCode;
     return;
   }
   token = (await response.json()).token;
@@ -308,7 +312,9 @@ if (linked) {
   history.replaceState(null, '', location.pathname);
   showPair();
   $('code').value = linked;
-  pairWith(linked);
+  // iPhone no Safari: o app da Tela de Início não enxerga o que o Safari guardou, então o código fica para ele.
+  if (ios && !standalone) $('error').textContent = T.iosInstall(linked.toUpperCase());
+  else pairWith(linked);
 } else if (token) {
   start();
 } else {
