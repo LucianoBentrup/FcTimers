@@ -132,6 +132,7 @@ test('Eventos: Novo evento só para quem pode criar; o lembrete por DM é de cad
 test('os ajustes têm o código da FC e a lista de cargos; os canais ficam na tela do código', () => {
   const rows = menuComponents('en', { view: 'manage', manager: true, eventRole: '77' });
   assert.ok(ids(rows).includes('fc:do:code'));
+  assert.ok(['fc:do:panel-here', 'fc:do:alerts-here', 'fc:do:events-here'].every((id) => ids(rows).includes(id)));
   const code = codeScreen('en', 'FCC-ABCDEF', 0);
   const codeRows = code.data?.components ?? code.components;
   assert.ok(['fc:do:panel-here', 'fc:do:alerts-here', 'fc:do:events-here'].every((id) => ids(codeRows).includes(id)));
