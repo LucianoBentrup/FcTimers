@@ -16,7 +16,7 @@ import {
   ACCOUNT_ATTEMPTS, ACCOUNT_CODE_TTL, accountLinked, addOwner, confirmAccount, linkedOwners, removeOwner, requestAccount,
 } from './link.js';
 import { langOf, text } from './texts.js';
-import { sendDm, transportOf, DISCORD_API } from './transport.js';
+import { channelFor, sendDm, transportOf, DISCORD_API } from './transport.js';
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 const json = (body) => Response.json(body);
@@ -81,6 +81,12 @@ export const InteractMethods = {
     // O servidor da FC, para achar o dono quando o bot perde um canal.
     const known = (await this.state()).settings ?? {};
     if ((p.guildId && known.guildId !== p.guildId) || (p.fc && known.fc !== p.fc)) await this.saveSettings({ guildId: p.guildId ?? known.guildId, fc: p.fc ?? known.fc });
+    // Sem canal escolhido, o painel não tinha onde sair e só aparecia ao abrir o /fcc.
+    // O primeiro /fcc num canal vira o canal do painel, que passa a se atualizar sozinho a cada envio do plugin.
+    if (p.kind === 'command' && p.guildId && p.channelId && this.env.DISCORD_BOT_TOKEN && !this.legacy && !channelFor('panel', known)) {
+      await this.saveSettings({ panelChannel: p.channelId });
+      await this.ctx.storage.setAlarm(Date.now());
+    }
     const state = await this.state();
     const lang = langOf(state);
     const t = (key) => text(lang, key);
