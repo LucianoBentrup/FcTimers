@@ -66,8 +66,8 @@ const discord = createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ id: req.url.split('/').at(-1), name: 'Servidor Teste', owner_id: '4242' }));
       return;
     }
-    // Canal 403: o bot não tem acesso.
-    if (req.url.startsWith('/api/v10/channels/403/')) {
+    // Canais 403...: o bot não tem acesso.
+    if (req.url.startsWith('/api/v10/channels/403')) {
       calls.push({ method: req.method, url: req.url, refused: true });
       res.writeHead(403, { 'Content-Type': 'application/json' }).end(JSON.stringify({ message: 'Missing Access', code: 50001 }));
       return;
@@ -656,6 +656,30 @@ try {
   const newMenu = await (await interaction(elsewhere(command('fcc')))).json();
   assert.equal(newMenu.type, 4);
   ok('servidor novo cria a própria FC pelo /fcc');
+
+  // FC nova sem canal escolhido: o /fcc num canal vira o canal do painel, que muda a cada envio do plugin.
+  const autoAt = calls.length;
+  await interaction(elsewhere({ ...command('fcc'), token: 'auto1', channel_id: '880' }));
+  await sendAs(second.token, { fcId: '555000', subs: [{ slot: 0, name: 'Primeiro', returnTime: Math.floor(Date.now() / 1000) + 7200, age: 0 }] });
+  await waitFor(() => calls.slice(autoAt).some((c) => c.url?.startsWith('/api/v10/channels/880/messages') && /Primeiro/.test(JSON.stringify(c.body ?? ''))), 'painel no canal do /fcc');
+  await sendAs(second.token, { fcId: '555000', subs: [{ slot: 1, name: 'Segundo', returnTime: Math.floor(Date.now() / 1000) + 9000, age: 0 }] });
+  await waitFor(() => calls.slice(autoAt).some((c) => c.url?.startsWith('/api/v10/channels/880/messages') && /Segundo/.test(JSON.stringify(c.body ?? ''))), 'painel atualizado no canal do /fcc');
+  ok('o primeiro /fcc vira o canal do painel e ele se atualiza a cada envio');
+
+  // Painel num canal que o bot não acessa: o próximo /fcc leva o painel para o canal dele. Num canal que funciona, fica.
+  const refusedAt = calls.length;
+  await interaction(elsewhere(inChannel(click('fc:do:panel-here', '32'), '4031')));
+  await waitFor(() => calls.slice(refusedAt).some((c) => c.refused && c.url === '/api/v10/channels/4031/messages'), 'painel recusado');
+  await waitFor(() => calls.slice(refusedAt).some((c) => c.body?.recipient_id === '4242'), 'DM do canal perdido');
+  await interaction(elsewhere({ ...command('fcc'), token: 'auto2', channel_id: '882' }));
+  await sendAs(second.token, { fcId: '555000', subs: [{ slot: 2, name: 'Terceiro', returnTime: Math.floor(Date.now() / 1000) + 9500, age: 0 }] });
+  await waitFor(() => calls.slice(refusedAt).some((c) => c.url?.startsWith('/api/v10/channels/882/messages') && /Terceiro/.test(JSON.stringify(c.body ?? ''))), 'painel no canal do /fcc');
+  const keptAt = calls.length;
+  await interaction(elsewhere({ ...command('fcc'), token: 'auto3', channel_id: '883' }));
+  await sendAs(second.token, { fcId: '555000', subs: [{ slot: 3, name: 'Quarto', returnTime: Math.floor(Date.now() / 1000) + 9900, age: 0 }] });
+  await waitFor(() => calls.slice(keptAt).some((c) => c.url?.startsWith('/api/v10/channels/882/messages') && /Quarto/.test(JSON.stringify(c.body ?? ''))), 'painel segue no canal que funciona');
+  assert.ok(!calls.slice(keptAt).some((c) => c.url === '/api/v10/channels/883/messages'), 'o painel não muda de um canal que funciona');
+  ok('painel em canal recusado vai para o canal do próximo /fcc');
 
   // Canal de avisos sem acesso: o aviso é pulado, o dono recebe uma DM só, e o próximo aviso sai no canal novo.
   const lostAt = calls.length;

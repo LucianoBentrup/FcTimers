@@ -16,7 +16,7 @@ import {
   ACCOUNT_ATTEMPTS, ACCOUNT_CODE_TTL, accountLinked, addOwner, confirmAccount, linkedOwners, removeOwner, requestAccount,
 } from './link.js';
 import { langOf, text } from './texts.js';
-import { channelFor, sendDm, transportOf, DISCORD_API } from './transport.js';
+import { sendDm, transportOf, DISCORD_API } from './transport.js';
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 const json = (body) => Response.json(body);
@@ -81,9 +81,11 @@ export const InteractMethods = {
     // O servidor da FC, para achar o dono quando o bot perde um canal.
     const known = (await this.state()).settings ?? {};
     if ((p.guildId && known.guildId !== p.guildId) || (p.fc && known.fc !== p.fc)) await this.saveSettings({ guildId: p.guildId ?? known.guildId, fc: p.fc ?? known.fc });
-    // Sem canal escolhido, o painel não tinha onde sair e só aparecia ao abrir o /fcc.
-    // O primeiro /fcc num canal vira o canal do painel, que passa a se atualizar sozinho a cada envio do plugin.
-    if (p.kind === 'command' && p.guildId && p.channelId && this.env.DISCORD_BOT_TOKEN && !this.legacy && !channelFor('panel', known)) {
+    // Painel sem canal, ou num canal (ou webhook) que o Discord recusa: ele não sai e só aparece ao abrir o /fcc.
+    // O /fcc vira o canal do painel, que passa a se atualizar sozinho a cada envio do plugin.
+    const panelVia = transportOf('panel', known, this.env, this.legacy)?.via;
+    const panelLost = !panelVia || panelVia in ((await this.ctx.storage.get('lostChannels')) ?? {});
+    if (p.kind === 'command' && p.guildId && p.channelId && this.env.DISCORD_BOT_TOKEN && panelLost && panelVia !== `bot:${p.channelId}`) {
       await this.saveSettings({ panelChannel: p.channelId });
       await this.ctx.storage.setAlarm(Date.now());
     }
